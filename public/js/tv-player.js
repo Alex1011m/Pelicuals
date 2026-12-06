@@ -362,6 +362,8 @@
     play: function (title, streamUrl, type, startTime, itemInfo, onEndedCallback) {
       this.hasFatalError = false;
       this.networkRetryCount = 0;
+      this.reExtractCount = 0;
+      this.reExtracting = false;
       this.currentStreamUrl = streamUrl;
       clearTimeout(this.stallTimer);
 
@@ -503,9 +505,10 @@
                     break;
                   }
 
-                  // Si el error es 403 (enlace temporal caducado) y tenemos playerUrl, renovar señal automáticamente
-                  if (httpCode === 403 && self.currentItemInfo && self.currentItemInfo.playerUrl && !self.reExtracting) {
+                  // Si el error es 403 (enlace temporal caducado) y tenemos playerUrl, renovar señal automáticamente (máximo 1 vez por sesión)
+                  if (httpCode === 403 && self.currentItemInfo && self.currentItemInfo.playerUrl && !self.reExtracting && (self.reExtractCount || 0) < 1) {
                     self.reExtracting = true;
+                    self.reExtractCount = (self.reExtractCount || 0) + 1;
                     self.showToast('El enlace temporal caducó. Renovando señal...');
                     var rProvider = self.currentItemInfo.provider || 'pelispedia';
                     var rApi = '/api/movies?action=resolve&player_url=' + encodeURIComponent(self.currentItemInfo.playerUrl) + '&provider=' + encodeURIComponent(rProvider);

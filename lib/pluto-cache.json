@@ -9,7 +9,7 @@
         "subtitle": "Películas • Señal Oficial HD",
         "overview": "Si tu sueño es vivir en Hollywood y no puedes viajar, Pluto TV Cine Estelar tiene la solución para tu problema. Vas a pasar los 365 días del año viendo a las estrellas más grande del cine desde la comodidad de tu casa.",
         "category": "Pluto TV: Películas y Cine 24/7",
-        "thumb": "https://images.pluto.tv/channels/5dcde437229eff00091b6c30/colorLogoPNG_1793741871709.png",
+        "thumb": "https://images.pluto.tv/channels/5dcde437229eff00091b6c30/colorLogoPNG_1796073993642.png",
         "streamUrl": "/api/pluto-stream?id=5dcde437229eff00091b6c30&ext=.m3u8",
         "type": "hls",
         "provider": "pluto"
@@ -882,6 +882,18 @@
         "provider": "pluto"
       },
       {
+        "id": "656e28a2954b020008ed133a",
+        "number": 1403,
+        "title": "Dora, La Exploradora",
+        "subtitle": "Kids • Señal Oficial HD",
+        "overview": "¡Acompaña a Dora y su mono Botas en emocionantes aventuras! Explora un mundo lleno de diversión y aprendizaje mientras la ayudas a resolver misterios y rompecabezas. ¡Únete a la diversión con Dora la Exploradora!",
+        "category": "Pluto TV: Dibujos Animados e Infantil",
+        "thumb": "https://images.pluto.tv/channels/656e28a2954b020008ed133a/colorLogoPNG.png",
+        "streamUrl": "/api/pluto-stream?id=656e28a2954b020008ed133a&ext=.m3u8",
+        "type": "hls",
+        "provider": "pluto"
+      },
+      {
         "id": "619d5e6a093e7c0007489211",
         "number": 1410,
         "title": "Baby Shark TV",
@@ -1601,18 +1613,6 @@
         "category": "Pluto TV: Documentales, Ciencia y Misterio",
         "thumb": "https://images.pluto.tv/channels/656e2536fbc15b00084ae29d/colorLogoPNG.png",
         "streamUrl": "/api/pluto-stream?id=656e2536fbc15b00084ae29d&ext=.m3u8",
-        "type": "hls",
-        "provider": "pluto"
-      },
-      {
-        "id": "60e5ea9a9bb4200008376f76",
-        "number": 509,
-        "title": "Motorvision TV",
-        "subtitle": "Curiosidad • Señal Oficial HD",
-        "overview": "Motorvision TV es un canal para los amantes de los deportes a motor en todas sus formas. Revive carreras legendarias, admira autos espectaculares y disfruta de toda la acción hasta quedarte sin aliento.",
-        "category": "Pluto TV: Documentales, Ciencia y Misterio",
-        "thumb": "https://images.pluto.tv/channels/60e5ea9a9bb4200008376f76/colorLogoPNG.png",
-        "streamUrl": "/api/pluto-stream?id=60e5ea9a9bb4200008376f76&ext=.m3u8",
         "type": "hls",
         "provider": "pluto"
       },
