@@ -293,7 +293,6 @@
         return viewport;
       }
 
-      // Carga diferida de imágenes al hacer scroll (con debounce para no bloquear CPU)
       var scrollLazyTimer = null;
       var onScrollLazy = function () {
         clearTimeout(scrollLazyTimer);
@@ -307,7 +306,6 @@
         this.searchContainer.addEventListener('scroll', onScrollLazy, false);
       }
 
-      // Soporte para rueda del mouse
       viewport.addEventListener('wheel', function (e) {
         var target = getActiveScrollable();
         if (target) {
@@ -315,7 +313,6 @@
         }
       }, false);
 
-      // Arrastre vertical ligero con clic sostenido
       var isMouseDown = false;
       var startY = 0;
       var startScrollTop = 0;
@@ -818,7 +815,7 @@
             return;
           }
           self.cachedMovieRows = data.rows;
-          self.renderMovieRows(data.rows, self.currentMovieFilter);
+          self.renderMovieRows(data.rows, this.currentMovieFilter);
         });
       }
     },
@@ -1460,7 +1457,7 @@
         }
       }
 
-      // 2.5. Fila "Descubrir Algo Nuevo" (limitada a 16 tarjetas)
+      // 2.5. Fila "Descubrir Algo Nuevo"
       if (filter === 'all') {
         var varietyItems = this.buildVarietyRow(rows, 16);
         if (varietyItems.length > 0) {
@@ -1545,7 +1542,6 @@
         html += '  </div>';
         html += '  <div class="row-carousel">';
 
-        // Limitar a 16 tarjetas por fila para no saturar el DOM del televisor antiguo
         var maxRowItems = Math.min(orderedItems.length, 16);
         for (var i = 0; i < maxRowItems; i++) {
           var item = orderedItems[i];
@@ -1701,7 +1697,6 @@
         })(cards[i]);
       }
 
-      // Botones de flechas (◄ / ►) para desplazamiento horizontal
       var rows = document.querySelectorAll('.content-row');
       for (var r = 0; r < rows.length; r++) {
         (function (rowEl) {
@@ -1776,7 +1771,29 @@
       var self = this;
       this.stopDetailTrailer();
       provider = provider || 'pelispedia';
+
+      if (!this.detailModal) {
+        this.detailModal = document.getElementById('tv-detail-modal');
+      }
+      if (!this.detailModal) {
+        alert('Error: Falta #tv-detail-modal en index.html');
+        return;
+      }
+
+      function setSafeText(id, text) {
+        var el = document.getElementById(id);
+        if (el) el.innerText = text;
+        return el;
+      }
+
+      function setSafeHtml(id, html) {
+        var el = document.getElementById(id);
+        if (el) el.innerHTML = html;
+        return el;
+      }
+
       this.detailModal.style.display = 'block';
+      this.detailModal.scrollTop = 0;
 
       var scrollCtrls = document.getElementById('tv-page-scroll-controls');
       if (scrollCtrls) scrollCtrls.style.display = 'none';
@@ -1788,17 +1805,31 @@
         };
       }
 
-      document.getElementById('detail-title').innerText = itemTitle || 'Cargando detalles...';
-      document.getElementById('detail-overview').innerText = '';
-      document.getElementById('detail-actions').innerHTML = '';
-      document.getElementById('detail-episodes-section').style.display = 'none';
+      setSafeText('detail-title', itemTitle || 'Cargando detalles...');
+      setSafeText('detail-overview', 'Cargando información y servidores...');
+      setSafeHtml('detail-actions', '<button id="btn-loading-close" class="btn-tv focusable" tabindex="0">VOLVER</button>');
 
-      var detailApi = '/api/movies?action=detail&kind=' + encodeURIComponent(kind) + '&slug=' + encodeURIComponent(slug) + '&provider=' + encodeURIComponent(provider) + (itemTitle ? '&title=' + encodeURIComponent(itemTitle) : '');
+      var loadingClose = document.getElementById('btn-loading-close');
+      if (loadingClose) {
+        loadingClose.onclick = function () {
+          self.closeDetailModal();
+        };
+        window.SpatialNav.focusElement(loadingClose);
+      }
+
+      var epSec = document.getElementById('detail-episodes-section');
+      if (epSec) epSec.style.display = 'none';
+
+      var detailApi = '/api/movies?action=detail&kind=' + encodeURIComponent(kind || 'movie') +
+                      '&slug=' + encodeURIComponent(slug || '') +
+                      '&provider=' + encodeURIComponent(provider) +
+                      (itemTitle ? '&title=' + encodeURIComponent(itemTitle) : '');
+
       this.fetchJson(detailApi, function (err, data) {
         if (err || !data || data.status !== 'ok') {
-          document.getElementById('detail-title').innerText = itemTitle || 'Detalles no disponibles';
-          document.getElementById('detail-overview').innerText = 'No se pudo obtener la información de este título con el proveedor actual. Por favor intenta con otro título o vuelve más tarde.';
-          document.getElementById('detail-actions').innerHTML = '<button id="btn-close-modal-err" class="btn-tv btn-tv-primary focusable" tabindex="0">VOLVER</button>';
+          setSafeText('detail-title', itemTitle || 'Detalles no disponibles');
+          setSafeText('detail-overview', 'No se pudo obtener la información de este título con el proveedor actual. Intenta con otro título o vuelve más tarde.');
+          setSafeHtml('detail-actions', '<button id="btn-close-modal-err" class="btn-tv btn-tv-primary focusable" tabindex="0">VOLVER</button>');
           var errCloseBtn = document.getElementById('btn-close-modal-err');
           if (errCloseBtn) {
             errCloseBtn.addEventListener('click', function () {
@@ -1815,10 +1846,10 @@
         self.stopDetailTrailer();
         self.currentDetailTrailerData = { title: data.title, slug: data.slug, directKey: data.trailer };
 
-        document.getElementById('detail-title').innerText = data.title;
-        document.getElementById('detail-overview').innerText = data.overview || 'Sin sinopsis disponible.';
-        document.getElementById('detail-year').innerText = data.year || '2026';
-        document.getElementById('detail-kind').innerText = data.kind.toUpperCase() + ' (' + (data.provider || 'PelisPedia').toUpperCase() + ')';
+        setSafeText('detail-title', data.title || itemTitle || '');
+        setSafeText('detail-overview', data.overview || 'Sin sinopsis disponible.');
+        setSafeText('detail-year', data.year || '2026');
+        setSafeText('detail-kind', (data.kind || kind || 'MOVIE').toUpperCase() + ' (' + (data.provider || 'PelisPedia').toUpperCase() + ')');
 
         var qualityAlert = document.getElementById('detail-quality-alert');
         if (qualityAlert) {
@@ -1836,8 +1867,9 @@
           }
         }
 
-        if (data.poster) {
-          document.getElementById('detail-poster').style.backgroundImage = 'url(\'' + self.optimizePosterUrl(data.poster) + '\')';
+        var posterEl = document.getElementById('detail-poster');
+        if (posterEl && data.poster) {
+          posterEl.style.backgroundImage = 'url(\'' + self.optimizePosterUrl(data.poster) + '\')';
         }
 
         var progressMap = self.getWatchProgressMap();
@@ -1872,7 +1904,7 @@
           actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">🎬 VER TRÁILER</button>';
           actionsHtml += '<button id="btn-toggle-fav" class="btn-tv focusable" tabindex="0">' + favBtnText + '</button>';
           actionsHtml += '<button id="btn-close-modal" class="btn-tv focusable" tabindex="0">VOLVER</button>';
-          document.getElementById('detail-actions').innerHTML = actionsHtml;
+          setSafeHtml('detail-actions', actionsHtml);
 
           var resumeBtn = document.getElementById('btn-resume-movie');
           var playBtn = document.getElementById('btn-play-movie');
@@ -1932,12 +1964,14 @@
             }, false);
           }
 
-          closeBtn.addEventListener('click', function () {
-            self.closeDetailModal();
-          }, false);
+          if (closeBtn) {
+            closeBtn.addEventListener('click', function () {
+              self.closeDetailModal();
+            }, false);
+          }
 
           bindTrailerButtons();
-          window.SpatialNav.focusElement(resumeBtn || playBtn);
+          if (resumeBtn || playBtn) window.SpatialNav.focusElement(resumeBtn || playBtn);
         } else {
           // Serie o Anime
           if (savedProgress && savedProgress.time > 15) {
@@ -1946,7 +1980,7 @@
           actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">🎬 VER TRÁILER</button>';
           actionsHtml += '<button id="btn-toggle-fav" class="btn-tv focusable" tabindex="0">' + favBtnText + '</button>';
           actionsHtml += '<button id="btn-close-modal" class="btn-tv focusable" tabindex="0">VOLVER</button>';
-          document.getElementById('detail-actions').innerHTML = actionsHtml;
+          setSafeHtml('detail-actions', actionsHtml);
 
           var resumeSerieBtn = document.getElementById('btn-resume-serie');
           if (resumeSerieBtn) {
@@ -1997,12 +2031,15 @@
             }, false);
           }
 
-          document.getElementById('btn-close-modal').addEventListener('click', function () {
-            self.closeDetailModal();
-          }, false);
+          var closeSerieBtn = document.getElementById('btn-close-modal');
+          if (closeSerieBtn) {
+            closeSerieBtn.addEventListener('click', function () {
+              self.closeDetailModal();
+            }, false);
+          }
 
           bindTrailerButtons();
-          document.getElementById('detail-episodes-section').style.display = 'block';
+          if (epSec) epSec.style.display = 'block';
           self.renderSeasonsAndEpisodes(data);
         }
 
@@ -2036,8 +2073,9 @@
       var self = this;
       var seasonsCount = data.seasons_count || 1;
       var seasonsRow = document.getElementById('seasons-row');
-      var html = '';
+      if (!seasonsRow) return;
 
+      var html = '';
       for (var s = 1; s <= seasonsCount; s++) {
         html += '<button class="season-btn focusable' + (s === 1 ? ' active' : '') + '" data-season="' + s + '" tabindex="0">Temp ' + s + '</button>';
       }
@@ -2064,6 +2102,8 @@
       var self = this;
       provider = provider || 'pelispedia';
       var epCarousel = document.getElementById('episodes-carousel');
+      if (!epCarousel) return;
+
       epCarousel.innerHTML = '<div style="color: #9aa0a6; padding: 10px;">Cargando episodios de la temporada ' + seasonNum + '...</div>';
 
       var epApi = '/api/movies?action=episodes&item_id=' + encodeURIComponent(itemId) + '&season=' + encodeURIComponent(seasonNum) + '&provider=' + encodeURIComponent(provider);
