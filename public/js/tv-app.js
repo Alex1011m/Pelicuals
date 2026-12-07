@@ -1,6 +1,5 @@
-// public/js/tv-app.js
-// Lógica de la aplicación TV en ES5 Puro (Optimizada para bajo consumo de RAM en Smart TVs Legacy)
-// Soporta Canales de TV en Vivo, Películas y Series (Multi-Proveedor), Buscador y Control Remoto MQTT
+// public/js/tv-app.js (v2.2.9)
+// Lógica de la aplicación TV en ES5 Puro (Montaje/Desmontaje dinámico de modales para bajo consumo de RAM)
 
 (function (window) {
   'use strict';
@@ -160,17 +159,18 @@
       this.remoteModal = document.getElementById('tv-remote-modal');
       this.sidebar = document.getElementById('tv-sidebar');
 
-      // Inicializar submódulos
-      window.SpatialNav.init();
-      window.TVPlayer.init();
+      if (window.SpatialNav) window.SpatialNav.init();
+      if (window.TVPlayer) window.TVPlayer.init();
       this.setupRemoteModal();
       this.setupRemoteReceiver();
 
       var self = this;
-      window.SpatialNav.onFocusChange = function (elem) {
-        self.handleFocusSidebar(elem);
-        self.lazyLoadVisibleThumbs();
-      };
+      if (window.SpatialNav) {
+        window.SpatialNav.onFocusChange = function (elem) {
+          self.handleFocusSidebar(elem);
+          self.lazyLoadVisibleThumbs();
+        };
+      }
 
       window.onBackKey = function () {
         if (self.remoteModal && self.remoteModal.style.display !== 'none') {
@@ -272,12 +272,8 @@
         }, false);
       }
 
-      if (viewport) {
-        viewport.addEventListener('scroll', updateScrollButtonsVisibility, false);
-      }
-      if (this.searchContainer) {
-        this.searchContainer.addEventListener('scroll', updateScrollButtonsVisibility, false);
-      }
+      if (viewport) viewport.addEventListener('scroll', updateScrollButtonsVisibility, false);
+      if (this.searchContainer) this.searchContainer.addEventListener('scroll', updateScrollButtonsVisibility, false);
       updateScrollButtonsVisibility();
     },
 
@@ -302,9 +298,7 @@
       };
 
       viewport.addEventListener('scroll', onScrollLazy, false);
-      if (this.searchContainer) {
-        this.searchContainer.addEventListener('scroll', onScrollLazy, false);
-      }
+      if (this.searchContainer) this.searchContainer.addEventListener('scroll', onScrollLazy, false);
 
       viewport.addEventListener('wheel', function (e) {
         var target = getActiveScrollable();
@@ -345,7 +339,7 @@
 
     handleFocusSidebar: function (elem) {
       if (!this.sidebar) return;
-      if (elem && window.SpatialNav.hasClass(elem, 'sidebar-item')) {
+      if (elem && window.SpatialNav && window.SpatialNav.hasClass(elem, 'sidebar-item')) {
         this.expandSidebar();
       } else if (this.sidebarExpanded) {
         this.collapseSidebar();
@@ -354,20 +348,20 @@
 
     expandSidebar: function () {
       if (!this.sidebar) return;
-      window.SpatialNav.addClass(this.sidebar, 'tv-sidebar-expanded');
+      if (window.SpatialNav) window.SpatialNav.addClass(this.sidebar, 'tv-sidebar-expanded');
       this.sidebarExpanded = true;
       var backdrop = document.getElementById('sidebar-backdrop');
-      if (backdrop && window.innerWidth <= 768) {
+      if (backdrop && window.innerWidth <= 768 && window.SpatialNav) {
         window.SpatialNav.addClass(backdrop, 'active');
       }
     },
 
     collapseSidebar: function () {
       if (!this.sidebar) return;
-      window.SpatialNav.removeClass(this.sidebar, 'tv-sidebar-expanded');
+      if (window.SpatialNav) window.SpatialNav.removeClass(this.sidebar, 'tv-sidebar-expanded');
       this.sidebarExpanded = false;
       var backdrop = document.getElementById('sidebar-backdrop');
-      if (backdrop) {
+      if (backdrop && window.SpatialNav) {
         window.SpatialNav.removeClass(backdrop, 'active');
       }
     },
@@ -380,22 +374,16 @@
       var toggleBtn = document.getElementById('btn-sidebar-toggle');
       if (toggleBtn) {
         toggleBtn.addEventListener('click', function () {
-          if (self.sidebarExpanded) {
-            self.collapseSidebar();
-          } else {
-            self.expandSidebar();
-          }
+          if (self.sidebarExpanded) self.collapseSidebar();
+          else self.expandSidebar();
         }, false);
       }
 
       var mobileFilterBtn = document.getElementById('btn-mobile-filters');
       if (mobileFilterBtn) {
         mobileFilterBtn.addEventListener('click', function () {
-          if (self.sidebarExpanded) {
-            self.collapseSidebar();
-          } else {
-            self.expandSidebar();
-          }
+          if (self.sidebarExpanded) self.collapseSidebar();
+          else self.expandSidebar();
         }, false);
       }
 
@@ -417,13 +405,11 @@
       }
 
       this.sidebar.addEventListener('mouseenter', function () {
-        if (window.innerWidth > 768) {
-          self.expandSidebar();
-        }
+        if (window.innerWidth > 768) self.expandSidebar();
       }, false);
 
       this.sidebar.addEventListener('mouseleave', function () {
-        if (window.innerWidth > 768) {
+        if (window.innerWidth > 768 && window.SpatialNav) {
           var cur = window.SpatialNav.currentFocused;
           if (!cur || !self.sidebar.contains(cur)) {
             self.collapseSidebar();
@@ -434,15 +420,13 @@
 
     applyMovieFilter: function (filter, activeBtn) {
       this.currentMovieFilter = filter || 'all';
-      if (window.innerWidth <= 768) {
-        this.collapseSidebar();
-      }
+      if (window.innerWidth <= 768) this.collapseSidebar();
 
       var items = this.sidebar.querySelectorAll('.sidebar-item[data-filter]');
       for (var i = 0; i < items.length; i++) {
-        window.SpatialNav.removeClass(items[i], 'active-filter');
+        if (window.SpatialNav) window.SpatialNav.removeClass(items[i], 'active-filter');
       }
-      if (activeBtn) {
+      if (activeBtn && window.SpatialNav) {
         window.SpatialNav.addClass(activeBtn, 'active-filter');
       }
 
@@ -450,9 +434,9 @@
         var tabs = document.querySelectorAll('.nav-tab');
         for (var j = 0; j < tabs.length; j++) {
           if (tabs[j].getAttribute('data-category') === 'movies') {
-            window.SpatialNav.addClass(tabs[j], 'active-tab');
+            if (window.SpatialNav) window.SpatialNav.addClass(tabs[j], 'active-tab');
           } else {
-            window.SpatialNav.removeClass(tabs[j], 'active-tab');
+            if (window.SpatialNav) window.SpatialNav.removeClass(tabs[j], 'active-tab');
           }
         }
         this.loadCategory('movies');
@@ -466,11 +450,14 @@
       this.collapseSidebar();
 
       var firstCard = this.sectionsWrapper.querySelector('.tv-card.focusable');
-      if (firstCard) {
+      if (firstCard && window.SpatialNav) {
         window.SpatialNav.focusElement(firstCard);
       }
     },
 
+    // =========================================================================
+    // TRÁILER EN DETALLE
+    // =========================================================================
     startDetailTrailer: function (title, slug, directKey) {
       if (!title && !slug && !directKey) return;
       var self = this;
@@ -544,14 +531,12 @@
       if (iframe) {
         try {
           iframe.src = 'about:blank';
-          if (iframe.parentNode) {
-            iframe.parentNode.removeChild(iframe);
-          }
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
         } catch (eIf) { }
       }
       var trailerBtn = document.getElementById('btn-toggle-trailer');
       if (trailerBtn) {
-        trailerBtn.innerHTML = '🎬 VER TRÁILER';
+        trailerBtn.innerHTML = '&#127916; VER TRÁILER';
       }
     },
 
@@ -573,14 +558,15 @@
     unmuteDetailTrailer: function () {
       this.trailerMuted = false;
       var muteBtn = document.getElementById('btn-detail-trailer-mute');
-      if (muteBtn) {
-        muteBtn.innerHTML = '&#128266;';
-      }
+      if (muteBtn) muteBtn.innerHTML = '&#128266;';
       if (this.currentTrailerKey) {
         this.playDetailTrailerIframe(this.currentTrailerKey);
       }
     },
 
+    // =========================================================================
+    // FAVORITOS Y PROGRESO
+    // =========================================================================
     getFavorites: function () {
       try {
         var raw = localStorage.getItem('tv_favorites');
@@ -626,9 +612,7 @@
 
     updateFavoritesBadge: function () {
       var badge = document.getElementById('favorites-badge');
-      if (badge) {
-        badge.innerText = this.getFavorites().length;
-      }
+      if (badge) badge.innerText = this.getFavorites().length;
     },
 
     getWatchProgressMap: function () {
@@ -703,10 +687,10 @@
             }
             for (var j = 0; j < tabs.length; j++) {
               if (tabs[j].id !== 'btn-refresh-catalog' && tabs[j].id !== 'btn-mobile-filters' && tabs[j].id !== 'btn-open-personalize' && tabs[j].id !== 'btn-open-remote-modal') {
-                window.SpatialNav.removeClass(tabs[j], 'active-tab');
+                if (window.SpatialNav) window.SpatialNav.removeClass(tabs[j], 'active-tab');
               }
             }
-            window.SpatialNav.addClass(tab, 'active-tab');
+            if (window.SpatialNav) window.SpatialNav.addClass(tab, 'active-tab');
             var cat = tab.getAttribute('data-category');
             if (cat) self.loadCategory(cat);
           }, false);
@@ -717,9 +701,7 @@
     refreshLiveCatalog: function () {
       var self = this;
       var refreshBtn = document.getElementById('btn-refresh-catalog');
-      if (refreshBtn) {
-        refreshBtn.innerHTML = '⏳ Actualizando...';
-      }
+      if (refreshBtn) refreshBtn.innerHTML = 'Actualizando...';
       if (window.TVPlayer && typeof window.TVPlayer.showToast === 'function') {
         window.TVPlayer.showToast('Actualizando estrenos y cartelera en vivo...');
       }
@@ -727,9 +709,7 @@
       this.cachedMovieRows = null;
       var refreshApi = '/api/movies?action=catalog&refresh=1&_t=' + Date.now();
       this.fetchJson(refreshApi, function (err, data) {
-        if (refreshBtn) {
-          refreshBtn.innerHTML = 'Actualizar';
-        }
+        if (refreshBtn) refreshBtn.innerHTML = 'Actualizar';
         if (err || !data || !data.rows) {
           if (window.TVPlayer && typeof window.TVPlayer.showToast === 'function') {
             window.TVPlayer.showToast('Error al conectar con los servidores.');
@@ -776,16 +756,18 @@
       if (category === 'search') {
         this.sectionsWrapper.style.display = 'none';
         this.searchContainer.style.display = 'block';
+        this.mountVirtualKeyboard();
         this.setupSearchEvents();
 
         var searchInput = document.getElementById('search-input');
-        if (searchInput) {
+        if (searchInput && window.SpatialNav) {
           window.SpatialNav.focusElement(searchInput);
         }
         return;
       }
 
       this.searchContainer.style.display = 'none';
+      this.unmountVirtualKeyboard();
       this.sectionsWrapper.style.display = 'block';
       if (viewport) viewport.scrollTop = 0;
       this.sectionsWrapper.innerHTML = '<div style="padding: 40px; font-size: 26px; color: #8890a0;">Cargando catálogo para la TV...</div>';
@@ -820,45 +802,53 @@
       }
     },
 
-    setupSearchEvents: function () {
-      if (this.searchEventsBound) return;
-      this.searchEventsBound = true;
+    // =========================================================================
+    // TECLADO VIRTUAL BAJO DEMANDA (#tv-virtual-keyboard vacío en index.html)
+    // =========================================================================
+    mountVirtualKeyboard: function () {
+      var kb = document.getElementById('tv-virtual-keyboard');
+      if (!kb || kb.innerHTML.trim() !== '') return;
 
-      var self = this;
+      var rows = [
+        ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+        ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+        ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ñ'],
+        ['Z', 'X', 'C', 'V', 'B', 'N', 'M']
+      ];
+
+      var html = '';
+      for (var r = 0; r < rows.length; r++) {
+        html += '<div class="tv-kb-row" style="display:flex; gap:6px; justify-content:center; margin-bottom:6px; flex-wrap:wrap;">';
+        for (var c = 0; c < rows[r].length; c++) {
+          var ch = rows[r][c];
+          html += '<button class="tv-key focusable" tabindex="0" data-key="' + ch + '">' + ch + '</button>';
+        }
+        html += '</div>';
+      }
+      html += '<div class="tv-kb-row" style="display:flex; gap:8px; justify-content:center; margin-top:6px;">';
+      html += '  <button class="tv-key tv-key-wide focusable" tabindex="0" data-action="space" style="min-width:160px;">ESPACIO</button>';
+      html += '  <button class="tv-key tv-key-wide focusable" tabindex="0" data-action="backspace" style="min-width:110px;">BORRAR</button>';
+      html += '  <button class="tv-key tv-key-wide focusable" tabindex="0" data-action="clear" style="min-width:110px;">LIMPIAR</button>';
+      html += '</div>';
+
+      kb.innerHTML = html;
+      this.bindVirtualKeyboardKeys();
+    },
+
+    unmountVirtualKeyboard: function () {
+      var kb = document.getElementById('tv-virtual-keyboard');
+      if (kb) kb.innerHTML = '';
+    },
+
+    bindVirtualKeyboardKeys: function () {
       var input = document.getElementById('search-input');
-      var submitBtn = document.getElementById('btn-search-submit');
-      var chips = document.querySelectorAll('.search-chip');
-
-      function doSearch() {
-        var query = input.value;
-        if (query && query.trim().length > 0) {
-          self.performSearch(query.trim());
-        }
-      }
-
-      submitBtn.addEventListener('click', doSearch, false);
-
-      input.addEventListener('keydown', function (e) {
-        if (e.keyCode === 13) {
-          doSearch();
-          e.preventDefault();
-        }
-      }, false);
-
-      for (var i = 0; i < chips.length; i++) {
-        (function (chip) {
-          chip.addEventListener('click', function () {
-            var q = chip.getAttribute('data-query');
-            input.value = q;
-            self.performSearch(q);
-          }, false);
-        })(chips[i]);
-      }
-
-      var keys = document.querySelectorAll('.tv-key');
+      var keys = document.querySelectorAll('#tv-virtual-keyboard .tv-key');
       for (var k = 0; k < keys.length; k++) {
         (function (keyBtn) {
+          if (keyBtn.getAttribute('data-bound') === 'true') return;
+          keyBtn.setAttribute('data-bound', 'true');
           keyBtn.addEventListener('click', function () {
+            if (!input) return;
             var letter = keyBtn.getAttribute('data-key');
             var action = keyBtn.getAttribute('data-action');
             if (letter) {
@@ -875,6 +865,47 @@
           }, false);
         })(keys[k]);
       }
+    },
+
+    setupSearchEvents: function () {
+      if (this.searchEventsBound) return;
+      this.searchEventsBound = true;
+
+      var self = this;
+      var input = document.getElementById('search-input');
+      var submitBtn = document.getElementById('btn-search-submit');
+      var chips = document.querySelectorAll('.search-chip');
+
+      function doSearch() {
+        var query = input ? input.value : '';
+        if (query && query.trim().length > 0) {
+          self.performSearch(query.trim());
+        }
+      }
+
+      if (submitBtn) submitBtn.addEventListener('click', doSearch, false);
+
+      if (input) {
+        input.removeAttribute('readonly');
+        input.addEventListener('keydown', function (e) {
+          if (e.keyCode === 13) {
+            doSearch();
+            e.preventDefault();
+          }
+        }, false);
+      }
+
+      for (var i = 0; i < chips.length; i++) {
+        (function (chip) {
+          chip.addEventListener('click', function () {
+            var q = chip.getAttribute('data-query');
+            if (input) input.value = q;
+            self.performSearch(q);
+          }, false);
+        })(chips[i]);
+      }
+
+      this.bindVirtualKeyboardKeys();
     },
 
     performSearch: function (query) {
@@ -971,7 +1002,7 @@
         self.attachCardEvents();
 
         var firstResult = resultsWrapper.querySelector('.tv-card.focusable');
-        if (firstResult) {
+        if (firstResult && window.SpatialNav) {
           window.SpatialNav.focusElement(firstResult);
         }
       });
@@ -1050,15 +1081,9 @@
       if (!filter || filter === 'all') return true;
       var t = (rowTitle || '').toLowerCase();
 
-      if (filter === 'anime') {
-        return t.indexOf('anime') !== -1 || t.indexOf('tyanime') !== -1;
-      }
-      if (filter === 'series') {
-        return t.indexOf('serie') !== -1 || t.indexOf('telenovela') !== -1 || t.indexOf('wwe') !== -1 || t.indexOf('dorama') !== -1;
-      }
-      if (filter === 'movies') {
-        return t.indexOf('anime') === -1 && t.indexOf('tyanime') === -1 && t.indexOf('serie') === -1 && t.indexOf('telenovela') === -1 && t.indexOf('wwe') === -1;
-      }
+      if (filter === 'anime') return t.indexOf('anime') !== -1 || t.indexOf('tyanime') !== -1;
+      if (filter === 'series') return t.indexOf('serie') !== -1 || t.indexOf('telenovela') !== -1 || t.indexOf('wwe') !== -1 || t.indexOf('dorama') !== -1;
+      if (filter === 'movies') return t.indexOf('anime') === -1 && t.indexOf('tyanime') === -1 && t.indexOf('serie') === -1 && t.indexOf('telenovela') === -1 && t.indexOf('wwe') === -1;
       if (filter === 'genre-accion') return t.indexOf('acci') !== -1 || t.indexOf('aventura') !== -1;
       if (filter === 'genre-terror') return t.indexOf('terror') !== -1 || t.indexOf('misterio') !== -1 || t.indexOf('suspenso') !== -1;
       if (filter === 'genre-comedia') return t.indexOf('comedia') !== -1 || t.indexOf('humor') !== -1;
@@ -1112,17 +1137,12 @@
           if (score > 0) {
             seenSlugs[item.slug] = true;
             var numRating = parseFloat(item.rating) || 7.0;
-            scored.push({
-              score: score * 10 + numRating,
-              item: item
-            });
+            scored.push({ score: score * 10 + numRating, item: item });
           }
         }
       }
 
-      scored.sort(function (a, b) {
-        return b.score - a.score;
-      });
+      scored.sort(function (a, b) { return b.score - a.score; });
 
       var result = [];
       for (var k = 0; k < Math.min(scored.length, 15); k++) {
@@ -1131,12 +1151,31 @@
       return result;
     },
 
+    // =========================================================================
+    // MODAL ONBOARDING (Se monta en #tv-onboarding-modal vacío y se desmonta)
+    // =========================================================================
     showOnboardingModal: function () {
       var self = this;
       if (!this.onboardingModal) {
         this.onboardingModal = document.getElementById('tv-onboarding-modal');
       }
       if (!this.onboardingModal) return;
+
+      this.onboardingModal.innerHTML =
+        '<div class="onboarding-panel">' +
+          '<div class="onboarding-header">' +
+            '<div>' +
+              '<h2 class="onboarding-title">Personaliza tu Smart TV Hub</h2>' +
+              '<p class="onboarding-subtitle">Elige al menos <strong>3 títulos que te gusten</strong> para armar tus recomendaciones.</p>' +
+            '</div>' +
+            '<div id="onboarding-counter" class="onboarding-counter">0 de 3 seleccionados</div>' +
+          '</div>' +
+          '<div id="onboarding-grid" class="onboarding-grid"></div>' +
+          '<div class="onboarding-footer">' +
+            '<button id="btn-onboarding-skip" class="btn-tv focusable" tabindex="0">OMITIR POR AHORA</button>' +
+            '<button id="btn-onboarding-continue" class="btn-tv btn-tv-primary focusable disabled" tabindex="0">CONTINUAR (0/3)</button>' +
+          '</div>' +
+        '</div>';
 
       var grid = document.getElementById('onboarding-grid');
       var counterEl = document.getElementById('onboarding-counter');
@@ -1159,18 +1198,16 @@
         var count = getSelectedCount();
         if (counterEl) {
           counterEl.innerText = count + ' de 3 seleccionados' + (count >= 3 ? ' ✓' : '');
-          if (count >= 3) {
-            window.SpatialNav.addClass(counterEl, 'ready');
-          } else {
-            window.SpatialNav.removeClass(counterEl, 'ready');
+          if (window.SpatialNav) {
+            if (count >= 3) window.SpatialNav.addClass(counterEl, 'ready');
+            else window.SpatialNav.removeClass(counterEl, 'ready');
           }
         }
         if (btnContinue) {
           btnContinue.innerText = count >= 3 ? 'CONTINUAR AHORA (' + count + ')' : 'CONTINUAR (' + count + '/3)';
-          if (count >= 3) {
-            window.SpatialNav.removeClass(btnContinue, 'disabled');
-          } else {
-            window.SpatialNav.addClass(btnContinue, 'disabled');
+          if (window.SpatialNav) {
+            if (count >= 3) window.SpatialNav.removeClass(btnContinue, 'disabled');
+            else window.SpatialNav.addClass(btnContinue, 'disabled');
           }
         }
       }
@@ -1196,17 +1233,17 @@
       for (var c = 0; c < cards.length; c++) {
         (function (card) {
           card.addEventListener('mouseenter', function () {
-            window.SpatialNav.focusElement(card);
+            if (window.SpatialNav) window.SpatialNav.focusElement(card);
           }, false);
 
           card.addEventListener('click', function () {
             var slug = card.getAttribute('data-slug');
             if (selectedMap[slug]) {
               delete selectedMap[slug];
-              window.SpatialNav.removeClass(card, 'is-selected');
+              if (window.SpatialNav) window.SpatialNav.removeClass(card, 'is-selected');
             } else {
               selectedMap[slug] = true;
-              window.SpatialNav.addClass(card, 'is-selected');
+              if (window.SpatialNav) window.SpatialNav.addClass(card, 'is-selected');
             }
             updateUI();
           }, false);
@@ -1240,9 +1277,7 @@
           localStorage.setItem('tv_onboarding_done', 'true');
         } catch (e) { }
 
-        self.onboardingModal.style.display = 'none';
-        var scrollCtrls = document.getElementById('tv-page-scroll-controls');
-        if (scrollCtrls) scrollCtrls.style.display = 'flex';
+        self.closeOnboardingModal();
 
         if (self.currentCategory === 'movies' && self.cachedMovieRows) {
           self.renderMovieRows(self.cachedMovieRows, self.currentMovieFilter);
@@ -1250,9 +1285,9 @@
           var tabs = document.querySelectorAll('.nav-tab');
           for (var t = 0; t < tabs.length; t++) {
             if (tabs[t].getAttribute('data-category') === 'movies') {
-              window.SpatialNav.addClass(tabs[t], 'active-tab');
+              if (window.SpatialNav) window.SpatialNav.addClass(tabs[t], 'active-tab');
             } else {
-              window.SpatialNav.removeClass(tabs[t], 'active-tab');
+              if (window.SpatialNav) window.SpatialNav.removeClass(tabs[t], 'active-tab');
             }
           }
           self.loadCategory('movies');
@@ -1263,11 +1298,7 @@
         try {
           localStorage.setItem('tv_onboarding_done', 'true');
         } catch (e) { }
-        self.onboardingModal.style.display = 'none';
-        var scrollCtrls = document.getElementById('tv-page-scroll-controls');
-        if (scrollCtrls) scrollCtrls.style.display = 'flex';
-        var firstTab = document.querySelector('.nav-tab.active-tab') || document.querySelector('.nav-tab');
-        if (firstTab) window.SpatialNav.focusElement(firstTab);
+        self.closeOnboardingModal();
       };
 
       var scrollCtrls = document.getElementById('tv-page-scroll-controls');
@@ -1275,7 +1306,7 @@
       this.onboardingModal.style.display = 'flex';
 
       var firstCard = grid.querySelector('.onboarding-card');
-      if (firstCard) {
+      if (firstCard && window.SpatialNav) {
         window.SpatialNav.focusElement(firstCard);
       }
     },
@@ -1283,11 +1314,12 @@
     closeOnboardingModal: function () {
       if (this.onboardingModal) {
         this.onboardingModal.style.display = 'none';
+        this.onboardingModal.innerHTML = ''; // Liberar RAM
       }
       var scrollCtrls = document.getElementById('tv-page-scroll-controls');
       if (scrollCtrls) scrollCtrls.style.display = 'flex';
       var firstTab = document.querySelector('.nav-tab.active-tab') || document.querySelector('.nav-tab');
-      if (firstTab) {
+      if (firstTab && window.SpatialNav) {
         window.SpatialNav.focusElement(firstTab);
       }
     },
@@ -1320,7 +1352,6 @@
       var html = '';
       var matchingCount = 0;
 
-      // 1. Vista exclusiva de Mis Favoritos
       if (filter === 'favorites') {
         var favItems = this.getFavorites();
         if (favItems.length === 0) {
@@ -1366,7 +1397,6 @@
         return;
       }
 
-      // 1. Fila "★ Recomendado para ti"
       if (filter === 'all') {
         var userPrefs = this.getUserPreferences();
         if (userPrefs && userPrefs.genres && userPrefs.genres.length > 0) {
@@ -1376,8 +1406,8 @@
             html += '  <div class="row-header">';
             html += '    <div class="row-title" style="color: #009d71;">★ Recomendado para ti (según tus gustos)</div>';
             html += '    <div class="carousel-nav-arrows">';
-            html += '      <button class="carousel-nav-btn btn-arrow-prev focusable" tabindex="0" title="Desplazar a la izquierda">&#9668;</button>';
-            html += '      <button class="carousel-nav-btn btn-arrow-next focusable" tabindex="0" title="Desplazar a la derecha">&#9658;</button>';
+            html += '      <button class="carousel-nav-btn btn-arrow-prev focusable" tabindex="0">&#9668;</button>';
+            html += '      <button class="carousel-nav-btn btn-arrow-next focusable" tabindex="0">&#9658;</button>';
             html += '    </div>';
             html += '  </div>';
             html += '  <div class="row-carousel">';
@@ -1412,7 +1442,6 @@
         }
       }
 
-      // 2. Fila "Continuar Viendo"
       if (filter === 'all') {
         var progressMap = this.getWatchProgressMap();
         var continueKeys = Object.keys(progressMap);
@@ -1433,7 +1462,7 @@
             html += '    <div class="tv-card tv-card-poster focusable tv-card-continue" tabindex="0" ';
             html += '         data-title="' + this.escapeHtml(cItem.title) + '" ';
             html += '         data-meta="VISTO ' + pct + '% • Reanudar en ' + this.formatTime(cItem.time) + '" ';
-            html += '         data-overview="Pulsa OK para reanudar la reproducción desde el minuto ' + this.formatTime(cItem.time) + '." ';
+            html += '         data-overview="Pulsa OK para reanudar desde el minuto ' + this.formatTime(cItem.time) + '." ';
             html += '         data-slug="' + this.escapeHtml(cItem.slug || '') + '" ';
             html += '         data-kind="' + this.escapeHtml(cItem.kind || 'movie') + '" ';
             html += '         data-provider="' + this.escapeHtml(cItem.provider || 'pelispedia') + '" ';
@@ -1457,7 +1486,6 @@
         }
       }
 
-      // 2.5. Fila "Descubrir Algo Nuevo"
       if (filter === 'all') {
         var varietyItems = this.buildVarietyRow(rows, 16);
         if (varietyItems.length > 0) {
@@ -1466,9 +1494,9 @@
           html += '  <div class="row-header">';
           html += '    <div class="row-title">Descubrir Algo Nuevo (Variedad)</div>';
           html += '    <div class="carousel-nav-arrows">';
-          html += '      <button id="btn-shuffle-variety" class="carousel-nav-btn focusable" tabindex="0" title="Mezclar otros títulos" style="width: auto; padding: 0 14px; font-size: 13px; font-weight: 700;">Mezclar</button>';
-          html += '      <button class="carousel-nav-btn btn-arrow-prev focusable" tabindex="0" title="Desplazar a la izquierda">&#9668;</button>';
-          html += '      <button class="carousel-nav-btn btn-arrow-next focusable" tabindex="0" title="Desplazar a la derecha">&#9658;</button>';
+          html += '      <button id="btn-shuffle-variety" class="carousel-nav-btn focusable" tabindex="0" style="width: auto; padding: 0 14px; font-size: 13px; font-weight: 700;">Mezclar</button>';
+          html += '      <button class="carousel-nav-btn btn-arrow-prev focusable" tabindex="0">&#9668;</button>';
+          html += '      <button class="carousel-nav-btn btn-arrow-next focusable" tabindex="0">&#9658;</button>';
           html += '    </div>';
           html += '  </div>';
           html += '  <div class="row-carousel">';
@@ -1517,11 +1545,8 @@
           for (var oi = 0; oi < row.items.length; oi++) {
             var oItem = row.items[oi];
             var oKey = (oItem.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-            if (oKey && seenTopCards[oKey]) {
-              seenTail.push(oItem);
-            } else {
-              freshHead.push(oItem);
-            }
+            if (oKey && seenTopCards[oKey]) seenTail.push(oItem);
+            else freshHead.push(oItem);
           }
           orderedItems = freshHead.concat(seenTail);
         }
@@ -1536,8 +1561,8 @@
         html += '  <div class="row-header">';
         html += '    <div class="row-title">' + this.escapeHtml(row.title) + '</div>';
         html += '    <div class="carousel-nav-arrows">';
-        html += '      <button class="carousel-nav-btn btn-arrow-prev focusable" tabindex="0" title="Desplazar a la izquierda">&#9668;</button>';
-        html += '      <button class="carousel-nav-btn btn-arrow-next focusable" tabindex="0" title="Desplazar a la derecha">&#9658;</button>';
+        html += '      <button class="carousel-nav-btn btn-arrow-prev focusable" tabindex="0">&#9668;</button>';
+        html += '      <button class="carousel-nav-btn btn-arrow-next focusable" tabindex="0">&#9658;</button>';
         html += '    </div>';
         html += '  </div>';
         html += '  <div class="row-carousel">';
@@ -1599,7 +1624,7 @@
       for (var i = 0; i < cards.length; i++) {
         (function (card) {
           card.addEventListener('mouseenter', function () {
-            window.SpatialNav.focusElement(card);
+            if (window.SpatialNav) window.SpatialNav.focusElement(card);
           }, false);
 
           card.addEventListener('click', function () {
@@ -1638,16 +1663,12 @@
                 });
               }
 
-              if (playerUrl) {
-                return resumeWithPlayerUrl(playerUrl);
-              }
+              if (playerUrl) return resumeWithPlayerUrl(playerUrl);
 
               if (kind === 'movie') {
                 var detailApiM = '/api/movies?action=detail&kind=movie&slug=' + encodeURIComponent(slug) + '&provider=' + encodeURIComponent(provider) + (title ? '&title=' + encodeURIComponent(title) : '');
                 self.fetchJson(detailApiM, function (errD, dRes) {
-                  if (!errD && dRes && dRes.player_url) {
-                    return resumeWithPlayerUrl(dRes.player_url);
-                  }
+                  if (!errD && dRes && dRes.player_url) return resumeWithPlayerUrl(dRes.player_url);
                   self.openDetailModal(kind, slug, provider, title);
                 });
                 return;
@@ -1664,9 +1685,7 @@
                             break;
                           }
                         }
-                        if (targetEp && targetEp.player_url) {
-                          return resumeWithPlayerUrl(targetEp.player_url);
-                        }
+                        if (targetEp && targetEp.player_url) return resumeWithPlayerUrl(targetEp.player_url);
                       }
                       self.openDetailModal(kind, slug, provider, title);
                     });
@@ -1723,11 +1742,9 @@
       this.enableCarouselDrag();
       this.lazyLoadVisibleThumbs();
 
-      if (!window.SpatialNav.currentFocused) {
+      if (window.SpatialNav && !window.SpatialNav.currentFocused) {
         var firstCard = document.querySelector('.tv-card.focusable');
-        if (firstCard) {
-          window.SpatialNav.focusElement(firstCard);
-        }
+        if (firstCard) window.SpatialNav.focusElement(firstCard);
       }
     },
 
@@ -1748,13 +1765,8 @@
             scrollLeft = carousel.scrollLeft;
           }, false);
 
-          carousel.addEventListener('mouseleave', function () {
-            isDown = false;
-          }, false);
-
-          carousel.addEventListener('mouseup', function () {
-            isDown = false;
-          }, false);
+          carousel.addEventListener('mouseleave', function () { isDown = false; }, false);
+          carousel.addEventListener('mouseup', function () { isDown = false; }, false);
 
           carousel.addEventListener('mousemove', function (e) {
             if (!isDown) return;
@@ -1767,30 +1779,46 @@
       }
     },
 
+    // =========================================================================
+    // MODAL DE DETALLE (Monta el DOM en #tv-detail-modal vacío y lo libera)
+    // =========================================================================
+    mountDetailModalDOM: function () {
+      if (!this.detailModal) {
+        this.detailModal = document.getElementById('tv-detail-modal');
+      }
+      if (!this.detailModal) return false;
+
+      this.detailModal.innerHTML =
+        '<div id="detail-modal-layout" class="detail-modal-layout">' +
+          '<button id="btn-detail-corner-close" class="btn-tv focusable" tabindex="0" style="position:fixed; top:16px; right:20px; z-index:550; padding:10px 18px; font-weight:800;">&#10005; CERRAR</button>' +
+          '<div id="detail-poster" class="detail-poster"></div>' +
+          '<div id="detail-info" class="detail-info">' +
+            '<div class="detail-meta-row" style="font-size:15px; color:#009d71; font-weight:700; margin-bottom:8px;">' +
+              '<span id="detail-kind"></span> &bull; <span id="detail-year"></span>' +
+            '</div>' +
+            '<h2 id="detail-title" class="detail-title" style="margin:0 0 12px 0; font-size:32px; color:#ffffff;"></h2>' +
+            '<div id="detail-quality-alert" style="display:none; margin-bottom:14px;"></div>' +
+            '<p id="detail-overview" class="detail-overview" style="font-size:18px; line-height:1.5; color:#cfd6e4; margin:0 0 22px 0;"></p>' +
+            '<div id="detail-actions" class="detail-actions" style="display:flex; gap:12px; flex-wrap:wrap;"></div>' +
+            '<div id="detail-trailer-container" class="detail-trailer-container" style="display:none; margin-top:20px; position:relative;">' +
+              '<button id="btn-detail-trailer-mute" class="btn-tv focusable" tabindex="0" style="position:absolute; top:10px; right:10px; z-index:10;">&#128263;</button>' +
+            '</div>' +
+            '<div id="detail-episodes-section" class="detail-episodes-section" style="display:none; margin-top:26px;">' +
+              '<div id="seasons-row" class="seasons-row" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px;"></div>' +
+              '<div id="episodes-carousel" class="episodes-carousel" style="display:flex; gap:14px; overflow-x:auto; padding-bottom:10px;"></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
+      return true;
+    },
+
     openDetailModal: function (kind, slug, provider, itemTitle) {
       var self = this;
       this.stopDetailTrailer();
       provider = provider || 'pelispedia';
 
-      if (!this.detailModal) {
-        this.detailModal = document.getElementById('tv-detail-modal');
-      }
-      if (!this.detailModal) {
-        alert('Error: Falta #tv-detail-modal en index.html');
-        return;
-      }
-
-      function setSafeText(id, text) {
-        var el = document.getElementById(id);
-        if (el) el.innerText = text;
-        return el;
-      }
-
-      function setSafeHtml(id, html) {
-        var el = document.getElementById(id);
-        if (el) el.innerHTML = html;
-        return el;
-      }
+      if (!this.mountDetailModalDOM()) return;
 
       this.detailModal.style.display = 'block';
       this.detailModal.scrollTop = 0;
@@ -1805,20 +1833,18 @@
         };
       }
 
-      setSafeText('detail-title', itemTitle || 'Cargando detalles...');
-      setSafeText('detail-overview', 'Cargando información y servidores...');
-      setSafeHtml('detail-actions', '<button id="btn-loading-close" class="btn-tv focusable" tabindex="0">VOLVER</button>');
+      document.getElementById('detail-kind').innerText = (kind || 'PELÍCULA').toUpperCase();
+      document.getElementById('detail-year').innerText = provider.toUpperCase();
+      document.getElementById('detail-title').innerText = itemTitle || 'Cargando detalles...';
+      document.getElementById('detail-overview').innerText = 'Conectando con el servidor y obteniendo enlaces...';
+      document.getElementById('detail-actions').innerHTML = '<button id="btn-loading-close" class="btn-tv focusable" tabindex="0">VOLVER</button>';
+      document.getElementById('detail-episodes-section').style.display = 'none';
 
       var loadingClose = document.getElementById('btn-loading-close');
       if (loadingClose) {
-        loadingClose.onclick = function () {
-          self.closeDetailModal();
-        };
-        window.SpatialNav.focusElement(loadingClose);
+        loadingClose.onclick = function () { self.closeDetailModal(); };
+        if (window.SpatialNav) window.SpatialNav.focusElement(loadingClose);
       }
-
-      var epSec = document.getElementById('detail-episodes-section');
-      if (epSec) epSec.style.display = 'none';
 
       var detailApi = '/api/movies?action=detail&kind=' + encodeURIComponent(kind || 'movie') +
                       '&slug=' + encodeURIComponent(slug || '') +
@@ -1826,16 +1852,19 @@
                       (itemTitle ? '&title=' + encodeURIComponent(itemTitle) : '');
 
       this.fetchJson(detailApi, function (err, data) {
+        if (!self.detailModal || self.detailModal.style.display === 'none') return;
+
         if (err || !data || data.status !== 'ok') {
-          setSafeText('detail-title', itemTitle || 'Detalles no disponibles');
-          setSafeText('detail-overview', 'No se pudo obtener la información de este título con el proveedor actual. Intenta con otro título o vuelve más tarde.');
-          setSafeHtml('detail-actions', '<button id="btn-close-modal-err" class="btn-tv btn-tv-primary focusable" tabindex="0">VOLVER</button>');
+          var tEl = document.getElementById('detail-title');
+          var oEl = document.getElementById('detail-overview');
+          var aEl = document.getElementById('detail-actions');
+          if (tEl) tEl.innerText = itemTitle || 'Detalles no disponibles';
+          if (oEl) oEl.innerText = 'No se pudo obtener la información de este título con el proveedor actual. Intenta con otro título o vuelve más tarde.';
+          if (aEl) aEl.innerHTML = '<button id="btn-close-modal-err" class="btn-tv btn-tv-primary focusable" tabindex="0">VOLVER</button>';
           var errCloseBtn = document.getElementById('btn-close-modal-err');
           if (errCloseBtn) {
-            errCloseBtn.addEventListener('click', function () {
-              self.closeDetailModal();
-            }, false);
-            window.SpatialNav.focusElement(errCloseBtn);
+            errCloseBtn.addEventListener('click', function () { self.closeDetailModal(); }, false);
+            if (window.SpatialNav) window.SpatialNav.focusElement(errCloseBtn);
           }
           return;
         }
@@ -1846,22 +1875,17 @@
         self.stopDetailTrailer();
         self.currentDetailTrailerData = { title: data.title, slug: data.slug, directKey: data.trailer };
 
-        setSafeText('detail-title', data.title || itemTitle || '');
-        setSafeText('detail-overview', data.overview || 'Sin sinopsis disponible.');
-        setSafeText('detail-year', data.year || '2026');
-        setSafeText('detail-kind', (data.kind || kind || 'MOVIE').toUpperCase() + ' (' + (data.provider || 'PelisPedia').toUpperCase() + ')');
+        document.getElementById('detail-title').innerText = data.title || itemTitle || '';
+        document.getElementById('detail-overview').innerText = data.overview || 'Sin sinopsis disponible.';
+        document.getElementById('detail-year').innerText = data.year || '2026';
+        document.getElementById('detail-kind').innerText = (data.kind || kind || 'MOVIE').toUpperCase() + ' (' + (data.provider || 'PelisPedia').toUpperCase() + ')';
 
         var qualityAlert = document.getElementById('detail-quality-alert');
         if (qualityAlert) {
           if (data.qualityInfo) {
             qualityAlert.style.display = 'block';
-            if (data.qualityInfo.isCam) {
-              qualityAlert.className = 'detail-quality-banner detail-quality-cam';
-              qualityAlert.innerHTML = '<strong>' + self.escapeHtml(data.qualityInfo.badge) + ':</strong> ' + self.escapeHtml(data.qualityInfo.notice);
-            } else {
-              qualityAlert.className = 'detail-quality-banner detail-quality-hd';
-              qualityAlert.innerHTML = '<strong>' + self.escapeHtml(data.qualityInfo.badge) + ':</strong> ' + self.escapeHtml(data.qualityInfo.notice);
-            }
+            qualityAlert.className = data.qualityInfo.isCam ? 'detail-quality-banner detail-quality-cam' : 'detail-quality-banner detail-quality-hd';
+            qualityAlert.innerHTML = '<strong>' + self.escapeHtml(data.qualityInfo.badge) + ':</strong> ' + self.escapeHtml(data.qualityInfo.notice);
           } else {
             qualityAlert.style.display = 'none';
           }
@@ -1901,10 +1925,10 @@
           } else {
             actionsHtml += '<button id="btn-play-movie" class="btn-tv btn-tv-primary focusable" tabindex="0">► REPRODUCIR PELÍCULA</button>';
           }
-          actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">🎬 VER TRÁILER</button>';
+          actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">&#127916; VER TRÁILER</button>';
           actionsHtml += '<button id="btn-toggle-fav" class="btn-tv focusable" tabindex="0">' + favBtnText + '</button>';
           actionsHtml += '<button id="btn-close-modal" class="btn-tv focusable" tabindex="0">VOLVER</button>';
-          setSafeHtml('detail-actions', actionsHtml);
+          document.getElementById('detail-actions').innerHTML = actionsHtml;
 
           var resumeBtn = document.getElementById('btn-resume-movie');
           var playBtn = document.getElementById('btn-play-movie');
@@ -1937,17 +1961,8 @@
             });
           }
 
-          if (resumeBtn) {
-            resumeBtn.addEventListener('click', function () {
-              startMovie(savedProgress.time);
-            }, false);
-          }
-
-          if (playBtn) {
-            playBtn.addEventListener('click', function () {
-              startMovie(0);
-            }, false);
-          }
+          if (resumeBtn) resumeBtn.addEventListener('click', function () { startMovie(savedProgress.time); }, false);
+          if (playBtn) playBtn.addEventListener('click', function () { startMovie(0); }, false);
 
           if (favBtn) {
             favBtn.addEventListener('click', function () {
@@ -1964,23 +1979,21 @@
             }, false);
           }
 
-          if (closeBtn) {
-            closeBtn.addEventListener('click', function () {
-              self.closeDetailModal();
-            }, false);
-          }
+          if (closeBtn) closeBtn.addEventListener('click', function () { self.closeDetailModal(); }, false);
 
           bindTrailerButtons();
-          if (resumeBtn || playBtn) window.SpatialNav.focusElement(resumeBtn || playBtn);
+          if ((resumeBtn || playBtn) && window.SpatialNav) {
+            window.SpatialNav.focusElement(resumeBtn || playBtn);
+          }
         } else {
           // Serie o Anime
           if (savedProgress && savedProgress.time > 15) {
             actionsHtml += '<button id="btn-resume-serie" class="btn-tv btn-tv-primary focusable" tabindex="0">► REANUDAR ' + self.escapeHtml(savedProgress.title) + ' (' + self.formatTime(savedProgress.time) + ')</button>';
           }
-          actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">🎬 VER TRÁILER</button>';
+          actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">&#127916; VER TRÁILER</button>';
           actionsHtml += '<button id="btn-toggle-fav" class="btn-tv focusable" tabindex="0">' + favBtnText + '</button>';
           actionsHtml += '<button id="btn-close-modal" class="btn-tv focusable" tabindex="0">VOLVER</button>';
-          setSafeHtml('detail-actions', actionsHtml);
+          document.getElementById('detail-actions').innerHTML = actionsHtml;
 
           var resumeSerieBtn = document.getElementById('btn-resume-serie');
           if (resumeSerieBtn) {
@@ -2032,13 +2045,10 @@
           }
 
           var closeSerieBtn = document.getElementById('btn-close-modal');
-          if (closeSerieBtn) {
-            closeSerieBtn.addEventListener('click', function () {
-              self.closeDetailModal();
-            }, false);
-          }
+          if (closeSerieBtn) closeSerieBtn.addEventListener('click', function () { self.closeDetailModal(); }, false);
 
           bindTrailerButtons();
+          var epSec = document.getElementById('detail-episodes-section');
           if (epSec) epSec.style.display = 'block';
           self.renderSeasonsAndEpisodes(data);
         }
@@ -2049,9 +2059,9 @@
             trailerBtn.addEventListener('click', function () {
               if (self.currentTrailerKey) {
                 self.stopDetailTrailer();
-                trailerBtn.innerHTML = '🎬 VER TRÁILER';
+                trailerBtn.innerHTML = '&#127916; VER TRÁILER';
               } else {
-                trailerBtn.innerHTML = '⏹ DETENER TRÁILER';
+                trailerBtn.innerHTML = '&#9209; DETENER TRÁILER';
                 var trData = self.currentDetailTrailerData || { title: data.title, slug: data.slug, directKey: data.trailer };
                 self.startDetailTrailer(trData.title, trData.slug, trData.directKey);
               }
@@ -2086,9 +2096,9 @@
         (function (btn) {
           btn.addEventListener('click', function () {
             for (var j = 0; j < seasonBtns.length; j++) {
-              window.SpatialNav.removeClass(seasonBtns[j], 'active');
+              if (window.SpatialNav) window.SpatialNav.removeClass(seasonBtns[j], 'active');
             }
-            window.SpatialNav.addClass(btn, 'active');
+            if (window.SpatialNav) window.SpatialNav.addClass(btn, 'active');
             var seasonNum = btn.getAttribute('data-season');
             self.loadEpisodes(data.id, seasonNum, data.provider);
           }, false);
@@ -2132,7 +2142,7 @@
         for (var k = 0; k < epCards.length; k++) {
           (function (epCard, epIndex) {
             epCard.addEventListener('mouseenter', function () {
-              window.SpatialNav.focusElement(epCard);
+              if (window.SpatialNav) window.SpatialNav.focusElement(epCard);
             }, false);
 
             epCard.addEventListener('click', function () {
@@ -2167,9 +2177,7 @@
                     if (epIndex + 1 < epCards.length) {
                       window.TVPlayer.showToast('Episodio terminado. Siguiente en 4 segundos...');
                       setTimeout(function () {
-                        if (epCards[epIndex + 1]) {
-                          epCards[epIndex + 1].click();
-                        }
+                        if (epCards[epIndex + 1]) epCards[epIndex + 1].click();
                       }, 4000);
                     } else {
                       window.TVPlayer.close();
@@ -2200,7 +2208,7 @@
 
         self.enableCarouselDrag();
 
-        if (epCards.length > 0) {
+        if (epCards.length > 0 && window.SpatialNav) {
           window.SpatialNav.focusElement(epCards[0]);
         }
       });
@@ -2210,26 +2218,60 @@
       this.stopDetailTrailer();
       if (this.detailModal) {
         this.detailModal.style.display = 'none';
+        this.detailModal.innerHTML = ''; // Liberar RAM
       }
       var scrollCtrls = document.getElementById('tv-page-scroll-controls');
       if (scrollCtrls) scrollCtrls.style.display = 'flex';
-      if (this.lastFocusedGridItem) {
+      if (this.lastFocusedGridItem && window.SpatialNav) {
         window.SpatialNav.focusElement(this.lastFocusedGridItem);
       }
     },
 
+    // =========================================================================
+    // CONTROL REMOTO CELULAR VÍA MQTT (Se monta en #tv-remote-modal vacío)
+    // =========================================================================
     setupRemoteModal: function () {
       var self = this;
       var btnOpenRemote = document.getElementById('btn-open-remote-modal');
-      var btnCloseRemote = document.getElementById('btn-remote-close');
-      var btnDoneRemote = document.getElementById('btn-remote-done');
-
       if (btnOpenRemote) {
         btnOpenRemote.addEventListener('click', function (e) {
           e.preventDefault();
           self.openRemoteModal();
         }, false);
       }
+    },
+
+    openRemoteModal: function () {
+      var self = this;
+      if (!this.remoteModal) {
+        this.remoteModal = document.getElementById('tv-remote-modal');
+      }
+      if (!this.remoteModal) return;
+
+      var pin = this.remotePin || '1234';
+      var origin = window.location.origin || (window.location.protocol + '//' + window.location.host);
+      var remoteUrl = origin + '/remote.html?pin=' + pin;
+      var qrSrc = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(remoteUrl);
+
+      this.remoteModal.innerHTML =
+        '<div class="remote-modal-card">' +
+          '<button id="btn-remote-close" class="btn-tv focusable" tabindex="0" style="position:absolute; top:14px; right:14px; padding:8px 14px;">&#10005;</button>' +
+          '<h2 style="margin:0 0 8px 0; color:#fff;">Control Remoto desde tu Celular</h2>' +
+          '<p style="color:#9aa0a6; font-size:15px; margin:0 0 16px 0;">Escanea el código QR o ingresa el PIN en <strong>/remote.html</strong></p>' +
+          '<div style="background:#fff; padding:12px; border-radius:12px; display:inline-block; margin-bottom:14px;">' +
+            '<img id="remote-qr-img" src="' + qrSrc + '" alt="QR Control" style="width:180px; height:180px; display:block;">' +
+          '</div>' +
+          '<div style="font-size:14px; color:#9aa0a6;">PIN DE SESIÓN</div>' +
+          '<div id="remote-pin-display" style="font-size:38px; font-weight:900; letter-spacing:8px; color:#009d71; margin:4px 0 12px 0;">' + pin + '</div>' +
+          '<div id="remote-url-text" style="font-size:13px; color:#cfd6e4; background:#151922; padding:8px 12px; border-radius:8px; margin-bottom:14px; word-break:break-all;">' + this.escapeHtml(remoteUrl) + '</div>' +
+          '<div id="remote-tv-status" style="font-size:14px; color:#9aa0a6; margin-bottom:18px;">Esperando conexión del celular...</div>' +
+          '<button id="btn-remote-done" class="btn-tv btn-tv-primary focusable" tabindex="0">LISTO</button>' +
+        '</div>';
+
+      this.remoteModal.style.display = 'flex';
+
+      var btnCloseRemote = document.getElementById('btn-remote-close');
+      var btnDoneRemote = document.getElementById('btn-remote-done');
 
       if (btnCloseRemote) {
         btnCloseRemote.addEventListener('click', function (e) {
@@ -2237,61 +2279,35 @@
           self.closeRemoteModal();
         }, false);
       }
-
       if (btnDoneRemote) {
         btnDoneRemote.addEventListener('click', function (e) {
           e.preventDefault();
           self.closeRemoteModal();
         }, false);
-      }
-    },
-
-    openRemoteModal: function () {
-      if (!this.remoteModal) return;
-      this.remoteModal.style.display = 'flex';
-
-      var pin = this.remotePin || '1234';
-      var pinBadge = document.getElementById('remote-pin-display');
-      if (pinBadge) pinBadge.innerText = pin;
-
-      var origin = window.location.origin || (window.location.protocol + '//' + window.location.host);
-      var remoteUrl = origin + '/remote.html?pin=' + pin;
-      var urlPill = document.getElementById('remote-url-text');
-      if (urlPill) urlPill.innerText = remoteUrl;
-
-      var qrImg = document.getElementById('remote-qr-img');
-      if (qrImg) {
-        var qrSrc = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(remoteUrl);
-        qrImg.src = qrSrc;
+        if (window.SpatialNav) window.SpatialNav.focusElement(btnDoneRemote);
       }
 
       var scrollCtrls = document.getElementById('tv-page-scroll-controls');
       if (scrollCtrls) scrollCtrls.style.display = 'none';
-
-      var btnDone = document.getElementById('btn-remote-done');
-      if (btnDone) {
-        window.SpatialNav.focusElement(btnDone);
-      }
     },
 
     closeRemoteModal: function () {
       if (!this.remoteModal) return;
       this.remoteModal.style.display = 'none';
+      this.remoteModal.innerHTML = ''; // Liberar RAM
 
       var scrollCtrls = document.getElementById('tv-page-scroll-controls');
       if (scrollCtrls) scrollCtrls.style.display = 'flex';
 
       var btnOpen = document.getElementById('btn-open-remote-modal');
-      if (btnOpen) {
+      if (btnOpen && window.SpatialNav) {
         window.SpatialNav.focusElement(btnOpen);
       }
     },
 
     setupRemoteReceiver: function () {
       var self = this;
-      if (!window.Paho || !window.Paho.MQTT) {
-        return;
-      }
+      if (!window.Paho || !window.Paho.MQTT) return;
 
       var savedPin = null;
       try {
@@ -2317,12 +2333,8 @@
 
       client.onConnectionLost = function () {
         var statusEl = document.getElementById('remote-tv-status');
-        if (statusEl) {
-          statusEl.innerHTML = '<span class="pulse-dot" style="background:#ffaa00;"></span> Reconectando receptor...';
-        }
-        setTimeout(function () {
-          self.setupRemoteReceiver();
-        }, 5000);
+        if (statusEl) statusEl.innerHTML = 'Reconectando receptor...';
+        setTimeout(function () { self.setupRemoteReceiver(); }, 5000);
       };
 
       client.onMessageArrived = function (message) {
@@ -2341,14 +2353,10 @@
         onSuccess: function () {
           client.subscribe(topic, { qos: 0 });
           var statusEl = document.getElementById('remote-tv-status');
-          if (statusEl) {
-            statusEl.innerHTML = '<span class="pulse-dot"></span> Esperando conexión del celular...';
-          }
+          if (statusEl) statusEl.innerHTML = 'Esperando conexión del celular...';
         },
         onFailure: function () {
-          setTimeout(function () {
-            self.setupRemoteReceiver();
-          }, 6000);
+          setTimeout(function () { self.setupRemoteReceiver(); }, 6000);
         }
       });
     },
@@ -2378,22 +2386,22 @@
 
         case 'up':
           if (isPlayerOpen && window.TVPlayer) window.TVPlayer.showOSD();
-          window.SpatialNav.move('up');
+          if (window.SpatialNav) window.SpatialNav.move('up');
           break;
 
         case 'down':
           if (isPlayerOpen && window.TVPlayer) window.TVPlayer.showOSD();
-          window.SpatialNav.move('down');
+          if (window.SpatialNav) window.SpatialNav.move('down');
           break;
 
         case 'left':
           if (isPlayerOpen && window.TVPlayer) window.TVPlayer.showOSD();
-          window.SpatialNav.move('left');
+          if (window.SpatialNav) window.SpatialNav.move('left');
           break;
 
         case 'right':
           if (isPlayerOpen && window.TVPlayer) window.TVPlayer.showOSD();
-          window.SpatialNav.move('right');
+          if (window.SpatialNav) window.SpatialNav.move('right');
           break;
 
         case 'ok':
@@ -2432,11 +2440,8 @@
           break;
 
         case 'menu':
-          if (self.sidebarExpanded) {
-            self.collapseSidebar();
-          } else {
-            self.expandSidebar();
-          }
+          if (self.sidebarExpanded) self.collapseSidebar();
+          else self.expandSidebar();
           break;
 
         case 'playpause':
