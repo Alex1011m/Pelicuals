@@ -5,43 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Smart TV Hub</title>
   <link rel="icon" type="image/jpeg" href="/img/Icono.jpg">
-  <link rel="shortcut icon" href="/img/Icono.jpg">
-  <link rel="apple-touch-icon" href="/img/Icono.jpg">
-  <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#009d71">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="/css/tv.css?v=2.2.3">
+  <!-- Eliminado manifest.json para evitar bloqueos por Service Workers en TVs antiguos -->
+  <link rel="stylesheet" href="/css/tv.css?v=2.2.4">
 </head>
 <body>
 
   <div class="tv-app-container">
-    <!-- ENCABEZADO Y PESTAÑAS PRINCIPALES (ESTILO NETFLIX) -->
+    <!-- ENCABEZADO -->
     <header class="tv-header">
       <div class="tv-brand">
-        <img src="/img/Nombre.jpg" alt="Smart TV Hub" class="brand-logo-img">
+        <img src="/img/Nombre.jpg" alt="Smart TV Hub" class="brand-logo-img" decoding="async">
       </div>
       <nav class="tv-nav-tabs">
         <button class="nav-tab focusable active-tab" data-category="channels" tabindex="0">Canales de TV</button>
         <button class="nav-tab focusable" data-category="movies" tabindex="0">Películas y Series</button>
         <button class="nav-tab focusable" data-category="search" tabindex="0">Buscar</button>
-        <button id="btn-refresh-catalog" class="nav-tab nav-tab-refresh focusable" tabindex="0" title="Actualizar cartelera en vivo">Actualizar</button>
-        <button id="btn-mobile-filters" class="nav-tab nav-tab-mobile-filters focusable" tabindex="0" title="Filtrar por género">Filtros</button>
-        <button id="btn-open-personalize" class="nav-tab nav-tab-personalize focusable" tabindex="0" title="Personalizar recomendaciones">Para Ti</button>
-        <button id="btn-open-remote-modal" class="nav-tab nav-tab-remote focusable" tabindex="0" title="Conectar Control Celular">Control</button>
+        <button id="btn-refresh-catalog" class="nav-tab nav-tab-refresh focusable" tabindex="0">Actualizar</button>
+        <button id="btn-mobile-filters" class="nav-tab nav-tab-mobile-filters focusable" tabindex="0">Filtros</button>
+        <button id="btn-open-personalize" class="nav-tab nav-tab-personalize focusable" tabindex="0">Para Ti</button>
+        <button id="btn-open-remote-modal" class="nav-tab nav-tab-remote focusable" tabindex="0">Control</button>
       </nav>
     </header>
 
-    <!-- CUERPO PRINCIPAL CON MENÚ LATERAL Y VIEWPORT -->
+    <!-- CUERPO PRINCIPAL -->
     <div class="tv-main-body">
-      <!-- TELÓN DE FONDO PARA CIERRE DEL MENÚ EN DISPOSITIVOS TÁCTILES -->
       <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
 
-      <!-- MENÚ LATERAL EXPANDIBLE Y OCULTABLE (SMART TV SIDEBAR) -->
+      <!-- SIDEBAR LIGERO (Sin SVGs pesados repetidos; usa entidades Unicode o CSS) -->
       <aside id="tv-sidebar" class="tv-sidebar tv-sidebar-collapsed">
         <div class="sidebar-header">
-          <button id="btn-sidebar-toggle" class="sidebar-item sidebar-toggle focusable" tabindex="0" title="Expandir/Ocultar Menú">
-            <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></span>
+          <button id="btn-sidebar-toggle" class="sidebar-item sidebar-toggle focusable" tabindex="0">
+            <span class="sidebar-icon">&#9776;</span>
             <span class="sidebar-label">Filtrar Catálogo</span>
           </button>
         </div>
@@ -50,27 +45,27 @@
           <div class="sidebar-nav-group">
             <div class="sidebar-group-title">SECCIONES</div>
             <button class="sidebar-item focusable active-filter" data-filter="all" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h4v4H4V6zm0 8h4v4H4v-4zm6-8h4v4h-4V6zm0 8h4v4h-4v-4zm6-8h4v4h-4V6zm0 8h4v4h-4v-4z"/></svg></span>
+              <span class="sidebar-icon">&#9638;</span>
               <span class="sidebar-label">Todo el Catálogo</span>
               <span class="sidebar-badge">18</span>
             </button>
             <button class="sidebar-item focusable" data-filter="movies" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z"/></svg></span>
+              <span class="sidebar-icon">&#127916;</span>
               <span class="sidebar-label">Películas</span>
               <span class="sidebar-badge">11</span>
             </button>
             <button class="sidebar-item focusable" data-filter="series" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg></span>
+              <span class="sidebar-icon">&#128250;</span>
               <span class="sidebar-label">Series y TV</span>
               <span class="sidebar-badge">4</span>
             </button>
             <button class="sidebar-item focusable" data-filter="anime" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></span>
+              <span class="sidebar-icon">&#9733;</span>
               <span class="sidebar-label">Anime Completo</span>
               <span class="sidebar-badge">3</span>
             </button>
             <button class="sidebar-item focusable" data-filter="favorites" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg></span>
+              <span class="sidebar-icon">&#9829;</span>
               <span class="sidebar-label">Mis Favoritos</span>
               <span id="favorites-badge" class="sidebar-badge">0</span>
             </button>
@@ -79,277 +74,80 @@
           <div class="sidebar-nav-group">
             <div class="sidebar-group-title">GÉNEROS</div>
             <button class="sidebar-item focusable" data-filter="genre-accion" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg></span>
+              <span class="sidebar-icon">&#9889;</span>
               <span class="sidebar-label">Acción y Aventura</span>
             </button>
             <button class="sidebar-item focusable" data-filter="genre-terror" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg></span>
+              <span class="sidebar-icon">&#9888;</span>
               <span class="sidebar-label">Terror y Suspenso</span>
             </button>
             <button class="sidebar-item focusable" data-filter="genre-comedia" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/></svg></span>
+              <span class="sidebar-icon">&#9786;</span>
               <span class="sidebar-label">Comedia y Humor</span>
             </button>
             <button class="sidebar-item focusable" data-filter="genre-scifi" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5s4 3.5 4 8.5c0 2.2-.8 4.2-2 5.5v3.5l-2-1-2 1v-3.5c-1.2-1.3-2-3.3-2-5.5 0-5 4-8.5 4-8.5z"/></svg></span>
+              <span class="sidebar-icon">&#128640;</span>
               <span class="sidebar-label">Ciencia Ficción</span>
             </button>
             <button class="sidebar-item focusable" data-filter="genre-clasicos" tabindex="0">
-              <span class="sidebar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg></span>
+              <span class="sidebar-icon">&#127902;</span>
               <span class="sidebar-label">Cine Clásico (Libre)</span>
             </button>
           </div>
         </div>
       </aside>
 
-      <!-- ÁREA DE CONTENIDO CON DESPLAZAMIENTO -->
+      <!-- VIEWPORT PRINCIPAL -->
       <main class="tv-content-viewport">
-        <div id="tv-sections-wrapper" class="tv-sections-wrapper">
-          <!-- Las filas se inyectan dinámicamente mediante ES5 -->
-        </div>
+        <div id="tv-sections-wrapper" class="tv-sections-wrapper"></div>
 
-        <!-- VISTA DEL BUSCADOR DE CONTENIDO MULTI-PROVEEDOR -->
+        <!-- CONTENEDOR DE BÚSQUEDA (El teclado virtual se inyecta bajo demanda) -->
         <div id="tv-search-container" class="tv-search-container" style="display: none;">
           <div class="search-input-row">
-            <input type="text" id="search-input" class="search-input focusable" placeholder="Escribe el nombre de la película o serie..." tabindex="0">
+            <input type="text" id="search-input" class="search-input focusable" placeholder="Nombre de película o serie..." tabindex="0" readonly>
             <button id="btn-search-submit" class="btn-search focusable" tabindex="0">BUSCAR</button>
           </div>
           <div class="search-chips-row">
-            <span style="font-size: 18px; color: #7b8290; margin-right: 12px; align-self: center;">Sugerencias:</span>
             <button class="search-chip focusable" data-query="Batman" tabindex="0">Batman</button>
             <button class="search-chip focusable" data-query="Marvel" tabindex="0">Marvel</button>
             <button class="search-chip focusable" data-query="Avatar" tabindex="0">Avatar</button>
             <button class="search-chip focusable" data-query="Terror" tabindex="0">Terror</button>
             <button class="search-chip focusable" data-query="Anime" tabindex="0">Anime</button>
-            <button class="search-chip focusable" data-query="Star Wars" tabindex="0">Star Wars</button>
           </div>
-
-          <!-- TECLADO VIRTUAL EN PANTALLA PARA SMART TV -->
-          <div id="tv-virtual-keyboard" class="tv-virtual-keyboard">
-            <div class="keyboard-row">
-              <button class="tv-key focusable" data-key="1" tabindex="0">1</button>
-              <button class="tv-key focusable" data-key="2" tabindex="0">2</button>
-              <button class="tv-key focusable" data-key="3" tabindex="0">3</button>
-              <button class="tv-key focusable" data-key="4" tabindex="0">4</button>
-              <button class="tv-key focusable" data-key="5" tabindex="0">5</button>
-              <button class="tv-key focusable" data-key="6" tabindex="0">6</button>
-              <button class="tv-key focusable" data-key="7" tabindex="0">7</button>
-              <button class="tv-key focusable" data-key="8" tabindex="0">8</button>
-              <button class="tv-key focusable" data-key="9" tabindex="0">9</button>
-              <button class="tv-key focusable" data-key="0" tabindex="0">0</button>
-            </div>
-            <div class="keyboard-row">
-              <button class="tv-key focusable" data-key="Q" tabindex="0">Q</button>
-              <button class="tv-key focusable" data-key="W" tabindex="0">W</button>
-              <button class="tv-key focusable" data-key="E" tabindex="0">E</button>
-              <button class="tv-key focusable" data-key="R" tabindex="0">R</button>
-              <button class="tv-key focusable" data-key="T" tabindex="0">T</button>
-              <button class="tv-key focusable" data-key="Y" tabindex="0">Y</button>
-              <button class="tv-key focusable" data-key="U" tabindex="0">U</button>
-              <button class="tv-key focusable" data-key="I" tabindex="0">I</button>
-              <button class="tv-key focusable" data-key="O" tabindex="0">O</button>
-              <button class="tv-key focusable" data-key="P" tabindex="0">P</button>
-            </div>
-            <div class="keyboard-row">
-              <button class="tv-key focusable" data-key="A" tabindex="0">A</button>
-              <button class="tv-key focusable" data-key="S" tabindex="0">S</button>
-              <button class="tv-key focusable" data-key="D" tabindex="0">D</button>
-              <button class="tv-key focusable" data-key="F" tabindex="0">F</button>
-              <button class="tv-key focusable" data-key="G" tabindex="0">G</button>
-              <button class="tv-key focusable" data-key="H" tabindex="0">H</button>
-              <button class="tv-key focusable" data-key="J" tabindex="0">J</button>
-              <button class="tv-key focusable" data-key="K" tabindex="0">K</button>
-              <button class="tv-key focusable" data-key="L" tabindex="0">L</button>
-              <button class="tv-key focusable" data-key="Ñ" tabindex="0">Ñ</button>
-            </div>
-            <div class="keyboard-row">
-              <button class="tv-key focusable" data-key="Z" tabindex="0">Z</button>
-              <button class="tv-key focusable" data-key="X" tabindex="0">X</button>
-              <button class="tv-key focusable" data-key="C" tabindex="0">C</button>
-              <button class="tv-key focusable" data-key="V" tabindex="0">V</button>
-              <button class="tv-key focusable" data-key="B" tabindex="0">B</button>
-              <button class="tv-key focusable" data-key="N" tabindex="0">N</button>
-              <button class="tv-key focusable" data-key="M" tabindex="0">M</button>
-              <button class="tv-key tv-key-space focusable" data-action="space" tabindex="0">ESPACIO</button>
-              <button class="tv-key tv-key-action focusable" data-action="backspace" tabindex="0">&#9003; BORRAR</button>
-              <button class="tv-key tv-key-action tv-key-clear focusable" data-action="clear" tabindex="0">LIMPIAR</button>
-            </div>
-          </div>
+          <div id="tv-virtual-keyboard" class="tv-virtual-keyboard"></div>
           <div id="search-results-wrapper" class="search-results-wrapper"></div>
         </div>
       </main>
 
-      <!-- BOTONES FLOTANTES DE NAVEGACIÓN Y DESPLAZAMIENTO VERTICAL (SMART TV) -->
+      <!-- CONTROLES DE SCROLL -->
       <div id="tv-page-scroll-controls" class="tv-page-scroll-controls">
-        <button id="btn-page-scroll-up" class="btn-page-scroll focusable" tabindex="0" title="Subir página">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>
-          <span>SUBIR</span>
-        </button>
-        <button id="btn-page-scroll-down" class="btn-page-scroll focusable" tabindex="0" title="Bajar página">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
-          <span>BAJAR</span>
-        </button>
+        <button id="btn-page-scroll-up" class="btn-page-scroll focusable" tabindex="0">&#9650; SUBIR</button>
+        <button id="btn-page-scroll-down" class="btn-page-scroll focusable" tabindex="0">&#9660; BAJAR</button>
       </div>
     </div>
 
-    <!-- LEYENDA DEL MANDO A DISTANCIA -->
     <footer class="tv-footer-legend">
       <div>
-        <span class="key-pill">&#9668; &#9650; &#9660; &#9658;</span> Navegar
-        &nbsp;&nbsp;|&nbsp;&nbsp;
+        <span class="key-pill">&#9668; &#9650; &#9660; &#9658;</span> Navegar &nbsp;|&nbsp;
         <span class="key-pill">OK</span> Seleccionar
-        &nbsp;&nbsp;|&nbsp;&nbsp;
-        <span class="key-pill">&#9668; Menú</span> Expandir Menú Lateral
       </div>
       <div>
-        <span class="key-pill">ATR&Aacute;S / ESC</span> Volver / Colapsar
+        <span class="key-pill">ATR&Aacute;S</span> Volver
       </div>
     </footer>
   </div>
 
-  <!-- MODAL DE ONBOARDING / PERSONALIZACIÓN INICIAL (ESTILO NETFLIX) -->
-  <div id="tv-onboarding-modal" class="tv-onboarding-modal" style="display: none;">
-    <div class="onboarding-overlay"></div>
-    <div class="onboarding-container">
-      <div class="onboarding-header">
-        <h1 class="onboarding-title">¿Qué te gustaría ver?</h1>
-        <p class="onboarding-subtitle">Elige al menos <strong class="highlight-green">3 títulos</strong> que te llamen la atención para personalizar tus recomendaciones:</p>
-        <div class="onboarding-counter-row">
-          <span id="onboarding-counter" class="onboarding-counter-badge">0 de 3 seleccionados</span>
-          <span class="onboarding-hint">Navega con las flechas o usa el ratón virtual para seleccionar</span>
-        </div>
-      </div>
+  <!-- CONTENEDORES DE MODALES VACÍOS (Se montan y desmontan en JS para liberar RAM) -->
+  <div id="tv-onboarding-modal" class="tv-onboarding-modal" style="display: none;"></div>
+  <div id="tv-detail-modal" class="tv-detail-modal" style="display: none;"></div>
+  <div id="tv-remote-modal" class="tv-remote-modal" style="display: none;"></div>
+  <div id="tv-player-modal" class="tv-player-modal" style="display: none;"></div>
 
-      <div id="onboarding-grid" class="onboarding-grid">
-        <!-- Tarjetas dinámicas inyectadas desde JS -->
-      </div>
-
-      <div class="onboarding-footer">
-        <button id="btn-onboarding-continue" class="btn-onboarding-cta focusable disabled" tabindex="0">
-          CONTINUAR (0/3)
-        </button>
-        <button id="btn-onboarding-skip" class="btn-onboarding-skip focusable" tabindex="0">
-          Omitir y ver todo el catálogo
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL DE DETALLES DE PELÍCULA Y SERIE -->
-  <div id="tv-detail-modal" class="tv-detail-modal">
-    <button id="btn-detail-corner-close" class="btn-detail-corner-close focusable" tabindex="0" title="Cerrar">&#10005; VOLVER</button>
-    <div class="detail-header-row">
-      <div id="detail-poster" class="detail-poster"></div>
-      <div class="detail-meta">
-        <div id="detail-title" class="detail-title">Cargando...</div>
-        <div class="detail-badges">
-          <span id="detail-year" class="badge-tag">2026</span>
-          <span id="detail-kind" class="badge-tag">PELÍCULA</span>
-          <span id="detail-rating" class="badge-tag">★ 7.5</span>
-        </div>
-        <div id="detail-quality-alert" class="detail-quality-banner" style="display: none;"></div>
-        <div id="detail-overview" class="detail-overview"></div>
-        <div id="detail-actions" class="detail-actions"></div>
-      </div>
-      <!-- VISTA PREVIA DEL TRÁILER INTEGRADA EN EL MODAL DE DETALLES -->
-      <div id="detail-trailer-container" class="detail-trailer-container" style="display: none;">
-        <iframe id="detail-trailer-iframe" class="detail-trailer-iframe" src="about:blank" frameborder="0" allow="autoplay; encrypted-media"></iframe>
-        <div class="detail-trailer-overlay"></div>
-        <div class="detail-trailer-badge">
-          TRÁILER
-        </div>
-        <button id="btn-detail-trailer-mute" class="btn-detail-trailer-mute focusable" tabindex="0" title="Activar/Desactivar sonido">&#128263;</button>
-      </div>
-    </div>
-    <div id="detail-episodes-section" class="detail-episodes-section" style="display: none;">
-      <div style="font-size: 22px; font-weight: 600; margin-bottom: 10px; color: #e5e9f0;">Temporadas y Episodios</div>
-      <div id="seasons-row" class="seasons-row"></div>
-      <div id="episodes-carousel" class="episodes-carousel"></div>
-    </div>
-  </div>
-
-  <!-- MODAL DE EMPAREJAMIENTO DE CONTROL REMOTO CELULAR -->
-  <div id="tv-remote-modal" class="tv-remote-modal" style="display: none;">
-    <div class="tv-remote-box">
-      <button id="btn-remote-close" class="modal-corner-close focusable" tabindex="0" title="Cerrar ventana">&#10005;</button>
-      <div class="remote-modal-header">
-        <img src="/img/Nombre.jpg" alt="Logo" class="remote-modal-logo">
-        <h2 style="color: #ffffff; font-size: 26px; margin-top: 6px;">Usa tu Celular como Control Remoto</h2>
-        <p style="color: #9aa0a6; font-size: 16px; margin-top: 4px;">Escanea el código QR o entra a la dirección desde tu teléfono:</p>
-      </div>
-
-      <div class="remote-modal-body">
-        <div class="remote-qr-wrapper">
-          <img id="remote-qr-img" class="remote-qr-img" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'><rect width='180' height='180' fill='%23081538'/><text x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2364748b' font-size='14'>Generando QR...</text></svg>" alt="Código QR Control Remoto">
-        </div>
-
-        <div class="remote-info-wrapper">
-          <div class="remote-step">
-            <span class="step-num">1</span>
-            <span>Abre con tu teléfono este enlace:</span>
-          </div>
-          <div class="remote-link-pill" id="remote-url-text">cargando enlace...</div>
-
-          <div class="remote-step" style="margin-top: 14px;">
-            <span class="step-num">2</span>
-            <span>O ingresa manualmente este PIN:</span>
-          </div>
-          <div id="remote-pin-display" class="remote-pin-badge">----</div>
-
-          <div id="remote-tv-status" class="remote-tv-status">
-            <span class="pulse-dot"></span> Esperando conexión del celular...
-          </div>
-        </div>
-      </div>
-
-      <div style="margin-top: 20px; display: flex; justify-content: center;">
-        <button id="btn-remote-done" class="btn-tv btn-tv-primary focusable" tabindex="0">CERRAR VENTANA</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- REPRODUCTOR DE VIDEO A PANTALLA COMPLETA -->
-  <div id="tv-player-modal" class="tv-player-modal">
-    <!-- BOTÓN FLOTANTE CERRAR / VOLVER PARA MOUSE VIRTUAL -->
-    <button id="btn-player-close" class="btn-player-floating-close focusable" tabindex="0" title="Cerrar reproductor">&#10005; VOLVER</button>
-
-    <video id="main-video" playsinline webkit-playsinline></video>
-    
-    <div id="player-buffering-indicator" class="player-buffering" style="display: none;">
-      <div class="tv-spinner"></div>
-      <div id="buffering-text" class="buffering-text" style="display: none;"></div>
-    </div>
-
-    <div id="player-toast" class="player-toast" style="display: none;"></div>
-
-    <div id="player-osd" class="player-osd">
-      <div id="osd-title" class="osd-title">Reproduciendo video</div>
-      <div class="osd-progress-container" id="osd-progress-container" title="Haz clic para saltar a este minuto">
-        <div id="osd-progress-bar" class="osd-progress-bar"></div>
-      </div>
-      <div id="osd-time-display" class="osd-time-display">
-        <div id="time-labels">
-          <span>00:00</span>
-          <span>--:--</span>
-        </div>
-        <div class="osd-controls-row">
-          <button id="btn-player-rewind" class="btn-player-action focusable" tabindex="0" title="Retroceder 10s">&#9668;&#9668; -10s</button>
-          <button id="btn-player-playpause" class="btn-player-action btn-player-playpause focusable" tabindex="0" title="Reproducir / Pausar">&#10074;&#10074;</button>
-          <button id="btn-player-forward" class="btn-player-action focusable" tabindex="0" title="Avanzar 10s">+10s &#9658;&#9658;</button>
-          <button id="btn-audio-toggle" class="btn-player-action focusable" tabindex="0" style="display: none;">Audio: Estándar</button>
-          <button id="btn-subs-toggle" class="btn-player-action focusable" tabindex="0" style="display: none;">Subs: Desactivados</button>
-          <button id="btn-fullscreen-toggle" class="btn-fullscreen focusable" tabindex="0">Pantalla Completa (F)</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- SCRIPTS EN ES5 PURO (ORDEN ESTRICTO DE CARGA) -->
-  <script src="/js/paho-mqtt.min.js"></script>
-  <script src="/js/hls.min.js"></script>
-  <script src="/js/spatial-nav.js?v=2.2.7"></script>
-  <script src="/js/tv-player.js?v=2.2.7"></script>
-  <script src="/js/tv-app.js?v=2.2.7"></script>
+  <!-- SCRIPTS EN ES5 -->
+  <script src="/js/paho-mqtt.min.js" defer></script>
+  <script src="/js/hls.min.js" defer></script>
+  <script src="/js/spatial-nav.js?v=2.2.8" defer></script>
+  <script src="/js/tv-player.js?v=2.2.8" defer></script>
+  <script src="/js/tv-app.js?v=2.2.8" defer></script>
 </body>
 </html>
-
