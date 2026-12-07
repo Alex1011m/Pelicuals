@@ -1316,6 +1316,30 @@
       }
     },
 
+    buildVarietyRow: function (rows, limit) {
+      var pool = [];
+      var seen = {};
+      for (var r = 0; r < rows.length; r++) {
+        var items = rows[r].items || [];
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          var key = (it.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (key && !seen[key]) {
+            seen[key] = true;
+            pool.push(it);
+          }
+        }
+      }
+      // Mezcla Fisher-Yates (ES5 puro)
+      for (var j = pool.length - 1; j > 0; j--) {
+        var k = Math.floor(Math.random() * (j + 1));
+        var tmp = pool[j];
+        pool[j] = pool[k];
+        pool[k] = tmp;
+      }
+      return pool.slice(0, limit || 30);
+    },
+
     renderMovieRows: function (rows, filter) {
       filter = filter || this.currentMovieFilter || 'all';
       var html = '';
@@ -1459,10 +1483,81 @@
         }
       }
 
+      // 2.5. Fila "Descubrir Algo Nuevo (Variedad Aleatoria)" para mostrar títulos distintos en cada visita
+      if (filter === 'all') {
+        var varietyItems = this.buildVarietyRow(rows, 30);
+        if (varietyItems.length > 0) {
+          matchingCount++;
+          html += '<div class="content-row variety-discovery-row">';
+          html += '  <div class="row-header">';
+          html += '    <div class="row-title">Descubrir Algo Nuevo (Variedad)</div>';
+          html += '    <div class="carousel-nav-arrows">';
+          html += '      <button id="btn-shuffle-variety" class="carousel-nav-btn focusable" tabindex="0" title="Mezclar otros títulos" style="width: auto; padding: 0 14px; font-size: 13px; font-weight: 700;">Mezclar</button>';
+          html += '      <button class="carousel-nav-btn btn-arrow-prev focusable" tabindex="0" title="Desplazar a la izquierda">&#9668;</button>';
+          html += '      <button class="carousel-nav-btn btn-arrow-next focusable" tabindex="0" title="Desplazar a la derecha">&#9658;</button>';
+          html += '    </div>';
+          html += '  </div>';
+          html += '  <div class="row-carousel">';
+          for (var vIdx = 0; vIdx < varietyItems.length; vIdx++) {
+            var vItem = varietyItems[vIdx];
+            var qInfoV = vItem.qualityInfo || { isCam: false, badge: 'HD 1080p' };
+            var bClassV = qInfoV.isCam ? 'badge-cam' : 'badge-hd';
+            var bTextV = qInfoV.badge;
+            var mTextV = bTextV + ' • ★ ' + (vItem.rating || '7.0') + ' • ' + (vItem.year || '2026');
+
+            html += '    <div class="tv-card tv-card-poster focusable" tabindex="0" ';
+            html += '         data-title="' + this.escapeHtml(vItem.title) + '" ';
+            html += '         data-meta="' + this.escapeHtml(mTextV) + '" ';
+            html += '         data-overview="' + this.escapeHtml((qInfoV.notice ? qInfoV.notice + ' | ' : '') + (vItem.overview || '')) + '" ';
+            html += '         data-slug="' + this.escapeHtml(vItem.slug) + '" ';
+            html += '         data-kind="' + this.escapeHtml(vItem.kind || 'movie') + '" ';
+            html += '         data-provider="' + this.escapeHtml(vItem.provider || 'pelispedia') + '" ';
+            html += '         data-backdrop="' + this.escapeHtml(vItem.backdrop || '') + '" ';
+            html += '         data-trailer="' + this.escapeHtml(vItem.trailer || '') + '" ';
+            html += '         data-type="pelispedia">';
+            html += '      <div class="card-thumb" style="background-image: url(\'' + this.escapeHtml(vItem.poster) + '\');">';
+            html += '        <span class="card-badge ' + bClassV + '">' + bTextV + '</span>';
+            html += '      </div>';
+            html += '      <div class="card-info">';
+            html += '        <div class="card-title">' + this.escapeHtml(vItem.title) + '</div>';
+            html += '        <div class="card-subtitle">★ ' + this.escapeHtml(vItem.rating || '7.0') + ' • ' + this.escapeHtml(vItem.year || '') + '</div>';
+            html += '      </div>';
+            html += '    </div>';
+          }
+          html += '  </div>';
+          html += '</div>';
+        }
+      }
+
+      // Evitar que las primeras tarjetas visibles se repitan idénticas entre filas
+      var seenTopCards = {};
+
       for (var r = 0; r < rows.length; r++) {
         var row = rows[r];
         if (!row.items || row.items.length === 0) continue;
         if (!this.isRowMatchingFilter(row.title, filter)) continue;
+
+        var orderedItems = row.items;
+        if (r > 0) {
+          var freshHead = [];
+          var seenTail = [];
+          for (var oi = 0; oi < row.items.length; oi++) {
+            var oItem = row.items[oi];
+            var oKey = (oItem.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (oKey && seenTopCards[oKey]) {
+              seenTail.push(oItem);
+            } else {
+              freshHead.push(oItem);
+            }
+          }
+          orderedItems = freshHead.concat(seenTail);
+        }
+
+        // Registrar las primeras 8 tarjetas de esta fila para que la siguiente fila priorice otros títulos
+        for (var sk = 0; sk < Math.min(8, orderedItems.length); sk++) {
+          var sKey = (orderedItems[sk].title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (sKey) seenTopCards[sKey] = true;
+        }
 
         matchingCount++;
         html += '<div class="content-row">';
@@ -1475,8 +1570,8 @@
         html += '  </div>';
         html += '  <div class="row-carousel">';
 
-        for (var i = 0; i < row.items.length; i++) {
-          var item = row.items[i];
+        for (var i = 0; i < orderedItems.length; i++) {
+          var item = orderedItems[i];
           var qInfo = item.qualityInfo || { isCam: false, badge: 'HD 1080p' };
           var badgeClass = qInfo.isCam ? 'badge-cam' : 'badge-hd';
           var badgeText = qInfo.badge;
@@ -1513,6 +1608,15 @@
       var vpResetMain = document.querySelector('.tv-content-viewport');
       if (vpResetMain) vpResetMain.scrollTop = 0;
       this.sectionsWrapper.innerHTML = html;
+
+      var self = this;
+      var shuffleBtn = document.getElementById('btn-shuffle-variety');
+      if (shuffleBtn) {
+        shuffleBtn.addEventListener('click', function () {
+          self.renderMovieRows(rows, filter);
+        }, false);
+      }
+
       this.attachCardEvents();
     },
 
