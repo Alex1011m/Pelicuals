@@ -1,11 +1,12 @@
 // public/js/tv-player.js
-// Controlador de Reproductor HTML5 Nativo con HLS.js optimizado para VOD (Anti-Freeze / Búfer Inteligente)
-// Compatible con ES5 estricto para Smart TVs Legacy (Samsung Orsay/Tizen, LG webOS/NetCast)
+// Controlador de Reproductor HTML5 Nativo con HLS.js Ultra-Ligero (Anti-OOM / Anti-Apagado)
+// Compatible con ES5 estricto para Smart TVs Legacy
 
 (function (window) {
   'use strict';
 
   var TVPlayer = {
+    initialized: false,
     modal: null,
     video: null,
     osd: null,
@@ -30,20 +31,28 @@
     hlsInstance: null,
     hasFatalError: false,
     networkRetryCount: 0,
+    mediaErrorCount: 0,
+    reExtractCount: 0,
+    reExtracting: false,
+    currentStreamUrl: null,
     currentItemInfo: null,
+    backups: [],
     pendingStartTime: 0,
     onEndedCallback: null,
     lastSaveTime: 0,
+    lastMouseMoveTime: 0,
 
     // Colecciones de pistas
     audioTracks: [],
     currentAudioTrack: 0,
     subtitleTracks: [],
-    currentSubtitleTrack: -1, // -1 = desactivados
+    currentSubtitleTrack: -1,
 
     init: function () {
+      if (this.initialized) return;
+      this.initialized = true;
+
       this.modal = document.getElementById('tv-player-modal');
-      this.video = document.getElementById('main-video');
       this.osd = document.getElementById('player-osd');
       this.titleEl = document.getElementById('osd-title');
       this.progressBar = document.getElementById('osd-progress-bar');
@@ -62,70 +71,21 @@
 
       var self = this;
 
-      // Eventos nativos del elemento <video>
-      this.video.addEventListener('timeupdate', function () {
-        self.updateProgress();
-        if (self.video && self.video.duration && self.currentItemInfo) {
-          var now = Date.now();
-          if (now - self.lastSaveTime > 3500) {
-            self.lastSaveTime = now;
-            self.saveProgress();
-          }
-        }
-      }, false);
-
-      this.video.addEventListener('ended', function () {
-        self.saveProgress();
-        if (typeof self.onEndedCallback === 'function') {
-          self.onEndedCallback();
-        } else {
-          self.close();
-        }
-      }, false);
-
-      this.video.addEventListener('loadedmetadata', function () {
-        self.detectNativeTracks();
-      }, false);
-
-      this.video.addEventListener('play', function () {
-        self.updatePlayPauseButton(false);
-        self.showOSD();
-      }, false);
-
-      this.video.addEventListener('pause', function () {
-        self.updatePlayPauseButton(true);
-        self.showOSD();
-      }, false);
-
-      // Clic directo sobre el video para reproducir/pausar o despertar controles
-      this.video.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (self.isOsdHidden()) {
-          self.showOSD();
-        } else {
-          self.togglePlayPause();
-        }
-      }, false);
-
-      // Despertar OSD y restaurar cursor con cualquier interacción de ratón / touch / puntero
+      // Throttle estricto en mousemove (máximo 1 vez cada 400ms para no ahogar la CPU del TV)
       if (this.modal) {
-        var lastMouseX = -1;
-        var lastMouseY = -1;
         var onUserActivity = function (e) {
           if (e && (e.type === 'mousemove' || e.type === 'pointermove')) {
-            if (e.clientX === lastMouseX && e.clientY === lastMouseY) return;
-            lastMouseX = e.clientX;
-            lastMouseY = e.clientY;
+            var now = Date.now();
+            if (now - self.lastMouseMoveTime < 400) return;
+            self.lastMouseMoveTime = now;
           }
           self.showOSD();
         };
         this.modal.addEventListener('mousemove', onUserActivity, false);
-        this.modal.addEventListener('pointermove', onUserActivity, false);
         this.modal.addEventListener('touchstart', onUserActivity, false);
         this.modal.addEventListener('click', onUserActivity, false);
       }
 
-      // Botón flotante para salir del reproductor
       if (this.btnFloatingClose) {
         this.btnFloatingClose.addEventListener('click', function (e) {
           e.stopPropagation();
@@ -133,7 +93,6 @@
         }, false);
       }
 
-      // Botones OSD de Play/Pausa, -10s y +10s
       if (this.btnPlayPause) {
         this.btnPlayPause.addEventListener('click', function (e) {
           e.stopPropagation();
@@ -144,31 +103,23 @@
       if (this.btnRewind) {
         this.btnRewind.addEventListener('click', function (e) {
           e.stopPropagation();
-          if (self.video) {
-            self.video.currentTime = Math.max(0, self.video.currentTime - 10);
-            self.showOSD();
-          }
+          self.rewind(10);
         }, false);
       }
 
       if (this.btnForward) {
         this.btnForward.addEventListener('click', function (e) {
           e.stopPropagation();
-          if (self.video && self.video.duration) {
-            self.video.currentTime = Math.min(self.video.duration, self.video.currentTime + 10);
-            self.showOSD();
-          }
+          self.forward(10);
         }, false);
       }
 
-      // Salto interactivo haciendo clic sobre la barra de progreso
       if (this.progressContainer) {
         this.progressContainer.addEventListener('click', function (e) {
           e.stopPropagation();
           if (!self.video || !self.video.duration) return;
           var rect = self.progressContainer.getBoundingClientRect();
-          var clickX = e.clientX - rect.left;
-          var ratio = clickX / rect.width;
+          var ratio = (e.clientX - rect.left) / rect.width;
           if (ratio < 0) ratio = 0;
           if (ratio > 1) ratio = 1;
           self.video.currentTime = ratio * self.video.duration;
@@ -176,78 +127,6 @@
           self.showOSD();
         }, false);
       }
-
-      // Detección de carga y almacenamiento en búfer para evitar congelamientos ("pegarse")
-      this.video.addEventListener('waiting', function () {
-        if (self.hasFatalError) return;
-        self.showBuffering(true, 'Cargando...');
-        clearTimeout(self.stallTimer);
-        // Si el video se queda esperando datos por más de 12 segundos, intentar un nudge suave
-        self.stallTimer = setTimeout(function () {
-          if (self.hasFatalError) return;
-          if (self.video && !self.video.paused && self.video.currentTime > 0.5) {
-            console.warn('Reproductor en espera prolongada. Ajustando posición de reproducción...');
-            try {
-              self.video.currentTime += 0.1;
-              self.safePlay(self.video);
-            } catch (e) { }
-          }
-        }, 12000);
-      }, false);
-
-      this.video.addEventListener('stalled', function () {
-        if (self.hasFatalError) return;
-        self.showBuffering(true, 'Conexión lenta...');
-      }, false);
-
-      this.video.addEventListener('loadedmetadata', function () {
-        self.applyPendingSeek();
-      }, false);
-
-      this.video.addEventListener('playing', function () {
-        self.showBuffering(false);
-        clearTimeout(self.stallTimer);
-        self.applyPendingSeek();
-        self.showOSD();
-      }, false);
-
-      this.video.addEventListener('canplay', function () {
-        self.showBuffering(false);
-        clearTimeout(self.stallTimer);
-        self.applyPendingSeek();
-      }, false);
-
-      this.video.addEventListener('error', function (e) {
-        // Ignorar si el reproductor está cerrado o si no hay stream activo
-        if (!self.modal || self.modal.style.display === 'none') return;
-        if (!self.currentStreamUrl) return;
-
-        // Si Hls.js está gestionando la reproducción, Hls.js maneja sus propios errores
-        if (self.hlsInstance) return;
-
-        var err = self.video.error;
-        // Si no hay objeto de error o fue cancelado intencionalmente por cambio de src (ABORTED), ignorar
-        if (!err || err.code === 1 /* MEDIA_ERR_ABORTED */) return;
-
-        console.warn('Detalle del evento error en video nativo:', err.code, err.message, self.video.currentSrc);
-
-        // Recuperación automática con fuentes o servidores de respaldo
-        if (self.backups && self.backups.length > 0) {
-          var nextBackup = self.backups.shift();
-          console.warn('Fallo en stream nativo. Probando servidor de respaldo:', nextBackup);
-          self.showToast('Reconectando con servidor alternativo...');
-          self.currentStreamUrl = nextBackup;
-          self.video.src = nextBackup;
-          self.video.load();
-          self.safePlay(self.video);
-          return;
-        }
-
-        self.hasFatalError = true;
-        self.showBuffering(false);
-        clearTimeout(self.stallTimer);
-        self.showToast('No se pudo reproducir este stream. Pulsa ATRÁS.');
-      }, false);
 
       if (this.btnFullscreen) {
         this.btnFullscreen.addEventListener('click', function () {
@@ -268,6 +147,148 @@
       }
     },
 
+    // Crea un nodo <video> limpio desde cero (obliga al firmware del TV a asignar memoria limpia)
+    createFreshVideoElement: function () {
+      this.destroyVideoElement();
+
+      var vid = document.createElement('video');
+      vid.id = 'main-video';
+      vid.setAttribute('playsinline', '');
+      vid.setAttribute('webkit-playsinline', '');
+      vid.setAttribute('preload', 'none');
+
+      // Insertar como primer hijo del modal (debajo del OSD y botones)
+      if (this.modal) {
+        this.modal.insertBefore(vid, this.modal.firstChild);
+      }
+
+      this.video = vid;
+      this.bindVideoEvents(vid);
+      return vid;
+    },
+
+    // Destruye físicamente el <video> del DOM para liberar texturas de GPU y decodificador
+    destroyVideoElement: function () {
+      var oldVid = this.video || document.getElementById('main-video');
+      if (oldVid) {
+        try {
+          oldVid.pause();
+          oldVid.removeAttribute('src');
+          oldVid.load(); // Fuerza liberación del hardware decoder sin cargar URL vacía
+          if (oldVid.parentNode) {
+            oldVid.parentNode.removeChild(oldVid);
+          }
+        } catch (e) { }
+      }
+      this.video = null;
+    },
+
+    bindVideoEvents: function (vid) {
+      var self = this;
+
+      vid.addEventListener('timeupdate', function () {
+        self.updateProgress();
+        if (self.video && self.video.duration && self.currentItemInfo) {
+          var now = Date.now();
+          // Guardar cada 15s (evita congelamientos por escritura eMMC en TVs viejos)
+          if (now - self.lastSaveTime > 15000) {
+            self.lastSaveTime = now;
+            self.saveProgress();
+          }
+        }
+      }, false);
+
+      vid.addEventListener('ended', function () {
+        self.saveProgress();
+        if (typeof self.onEndedCallback === 'function') {
+          self.onEndedCallback();
+        } else {
+          self.close();
+        }
+      }, false);
+
+      vid.addEventListener('loadedmetadata', function () {
+        self.detectNativeTracks();
+        self.applyPendingSeek();
+      }, false);
+
+      vid.addEventListener('play', function () {
+        self.updatePlayPauseButton(false);
+        self.showOSD();
+      }, false);
+
+      vid.addEventListener('pause', function () {
+        self.updatePlayPauseButton(true);
+        self.saveProgress();
+        self.showOSD();
+      }, false);
+
+      vid.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (self.isOsdHidden()) {
+          self.showOSD();
+        } else {
+          self.togglePlayPause();
+        }
+      }, false);
+
+      vid.addEventListener('waiting', function () {
+        if (self.hasFatalError) return;
+        self.showBuffering(true, 'Cargando...');
+        clearTimeout(self.stallTimer);
+        self.stallTimer = setTimeout(function () {
+          if (self.hasFatalError) return;
+          if (self.video && !self.video.paused && self.video.currentTime > 0.5) {
+            try {
+              self.video.currentTime += 0.15;
+              self.safePlay(self.video);
+            } catch (e) { }
+          }
+        }, 12000);
+      }, false);
+
+      vid.addEventListener('stalled', function () {
+        if (self.hasFatalError) return;
+        self.showBuffering(true, 'Conexión lenta...');
+      }, false);
+
+      vid.addEventListener('playing', function () {
+        self.showBuffering(false);
+        clearTimeout(self.stallTimer);
+        self.applyPendingSeek();
+        self.showOSD();
+      }, false);
+
+      vid.addEventListener('canplay', function () {
+        self.showBuffering(false);
+        clearTimeout(self.stallTimer);
+        self.applyPendingSeek();
+      }, false);
+
+      vid.addEventListener('error', function () {
+        if (!self.modal || self.modal.style.display === 'none') return;
+        if (!self.currentStreamUrl || self.hlsInstance) return;
+
+        var err = vid.error;
+        if (!err || err.code === 1) return;
+
+        if (self.backups && self.backups.length > 0) {
+          var nextBackup = self.backups.shift();
+          self.showToast('Reconectando con servidor alternativo...');
+          self.currentStreamUrl = nextBackup;
+          vid.src = nextBackup;
+          vid.load();
+          self.safePlay(vid);
+          return;
+        }
+
+        self.hasFatalError = true;
+        self.showBuffering(false);
+        clearTimeout(self.stallTimer);
+        self.showToast('No se pudo reproducir este stream. Pulsa ATRÁS.');
+      }, false);
+    },
+
     togglePlayPause: function () {
       if (!this.video) return;
       if (this.video.paused) {
@@ -285,15 +306,11 @@
     },
 
     showBuffering: function (show, text) {
-      if (!this.bufferingEl) {
-        this.bufferingEl = document.getElementById('player-buffering-indicator');
-        this.bufferingTextEl = document.getElementById('buffering-text');
-      }
       if (!this.bufferingEl) return;
-
       if (show) {
         if (text && this.bufferingTextEl) {
           this.bufferingTextEl.innerText = text;
+          this.bufferingTextEl.style.display = 'block';
         }
         this.bufferingEl.style.display = 'flex';
       } else {
@@ -304,20 +321,14 @@
     toggleFullscreen: function () {
       var doc = window.document;
       var docEl = this.modal || doc.documentElement;
-
       var requestFS = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
       var exitFS = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
-
       var isFS = doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement;
 
-      if (!isFS) {
-        if (requestFS) {
-          requestFS.call(docEl);
-        }
-      } else {
-        if (exitFS) {
-          exitFS.call(doc);
-        }
+      if (!isFS && requestFS) {
+        requestFS.call(docEl);
+      } else if (isFS && exitFS) {
+        exitFS.call(doc);
       }
     },
 
@@ -360,8 +371,11 @@
     },
 
     play: function (title, streamUrl, type, startTime, itemInfo, onEndedCallback) {
+      if (!this.initialized) this.init();
+
       this.hasFatalError = false;
       this.networkRetryCount = 0;
+      this.mediaErrorCount = 0;
       this.reExtractCount = 0;
       this.reExtracting = false;
       this.currentStreamUrl = streamUrl;
@@ -372,7 +386,6 @@
       this.onEndedCallback = onEndedCallback || null;
       this.lastSaveTime = Date.now();
 
-      // Guardar lista de servidores / variantes de respaldo
       this.backups = [];
       if (itemInfo && itemInfo.backups && itemInfo.backups.length > 0) {
         this.backups = itemInfo.backups.slice(0);
@@ -380,12 +393,13 @@
         this.backups = [itemInfo.backupUrl];
       }
 
-      this.lastFocusedElement = window.SpatialNav.currentFocused;
-      this.titleEl.innerText = title || 'Reproduciendo contenido...';
-      this.modal.style.display = 'block';
+      this.lastFocusedElement = window.SpatialNav ? window.SpatialNav.currentFocused : null;
+      if (this.titleEl) this.titleEl.innerText = title || 'Reproduciendo contenido...';
+      if (this.modal) this.modal.style.display = 'block';
 
       var isVod = this.currentItemInfo && (this.currentItemInfo.kind === 'serie' || this.currentItemInfo.kind === 'movie' || this.currentItemInfo.kind === 'anime');
       var isLive = !isVod && this.currentItemInfo && (this.currentItemInfo.provider === 'pluto' || this.currentItemInfo.isLive === true || this.currentItemInfo.kind === 'canal');
+
       if (this.progressBar) {
         this.progressBar.style.width = isLive ? '100%' : '0%';
       }
@@ -393,10 +407,8 @@
         this.timeDisplay.innerHTML = isLive ? '<span>EN VIVO</span>' : '<span>00:00</span> / <span>--:--</span>';
       }
 
-      // Mostrar indicador de carga inicial
       this.showBuffering(true, 'Cargando stream...');
 
-      // Resetear estado de pistas
       this.audioTracks = [];
       this.currentAudioTrack = 0;
       this.subtitleTracks = [];
@@ -404,59 +416,43 @@
       this.renderTrackButtons();
       this.updatePlayPauseButton(false);
 
+      // Limpiar instancia HLS previa
+      this.destroyHlsInstance();
+
+      // Crear elemento <video> completamente nuevo para evitar fugas del decodificador
+      var video = this.createFreshVideoElement();
       var self = this;
-      var video = this.video;
-
-      // Destruir y liberar por completo cualquier instancia previa de HLS y decodificador
-      if (this.hlsInstance) {
-        try {
-          this.hlsInstance.stopLoad();
-          this.hlsInstance.detachMedia();
-          this.hlsInstance.destroy();
-        } catch (eHlsPrev) { }
-        this.hlsInstance = null;
-      }
-
-      try {
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-      } catch (ePrevVid) { }
-
       var isHls = (type === 'hls') || (streamUrl && streamUrl.indexOf('.m3u8') !== -1);
 
       if (isHls) {
-        // Priorizar HLS.js si está soportado para tener control total de búfer y anti-freeze
         if (window.Hls && window.Hls.isSupported()) {
           this.hlsInstance = new window.Hls({
-            enableWorker: false, // ¡ESENCIAL para Smart TVs! Evita fallos de concurrencia y límites de memoria en hilos de TV
+            enableWorker: false,
             lowLatencyMode: false,
 
-            // Configuración ultra-ligera de búfer para Smart TVs de bajo consumo (RAM < 512MB)
-            backBufferLength: 5, // Elimina agresivamente segmentos reproducidos tras 5s (libera RAM al instante)
-            maxBufferLength: 10, // Solo almacena 10s hacia adelante (evita saturar la memoria)
-            maxMaxBufferLength: 15, // Techo absoluto de 15 segundos en adelante
-            maxBufferSize: 8 * 1000 * 1000, // 8 MB máximo total en memoria
-            maxBufferHole: 0.5, // Salta micro-huecos sin acumular chunks huérfanos
+            // Memoria ultra-acotada para evitar OOM y apagados del TV
+            backBufferLength: 3, // Purga segmentos vistos a los 3 segundos
+            maxBufferLength: 8, // Máximo 8 segundos hacia adelante
+            maxMaxBufferLength: 12,
+            maxBufferSize: 6 * 1000 * 1000, // Techo estricto de 6 MB en RAM
+            maxBufferHole: 0.5,
 
-            // Inicio inmediato sin precarga excesiva en RAM
-            startLevel: -1,
+            // Evitar que TVs de baja gama descarguen streams 1080p/4K pesados
+            capLevelToPlayerSize: true,
+            startLevel: 0, // Arranca en la calidad más ligera y sube si la red/CPU aguanta
             startPosition: (startTime > 0 ? startTime : -1),
-            startFragPrefetch: false, // NO precargar fragmentos adicionales innecesariamente
-            abrEwmaDefaultEstimate: 1000000,
+            startFragPrefetch: false,
+            abrEwmaDefaultEstimate: 800000,
 
-            // Tiempos de espera y reintentos adaptados para no saturar la red ni la memoria
             fragLoadingTimeOut: 20000,
-            fragLoadingMaxRetry: 5,
+            fragLoadingMaxRetry: 4,
             fragLoadingRetryDelay: 1000,
             levelLoadingTimeOut: 20000,
-            levelLoadingMaxRetry: 4,
+            levelLoadingMaxRetry: 3,
 
-            // Anti-atasco ligero
             highBufferWatchdogPeriod: 2,
             nudgeOffset: 0.2,
-            nudgeMaxRetry: 5,
-
+            nudgeMaxRetry: 4,
             renderTextTracksNatively: true
           });
 
@@ -468,7 +464,6 @@
             self.safePlay(video);
           });
 
-          // ¡CRÍTICO!: Reiniciar contadores de reintento de red y decodificación en cada fragmento cargado
           this.hlsInstance.on(window.Hls.Events.FRAG_LOADED, function () {
             self.networkRetryCount = 0;
             self.mediaErrorCount = 0;
@@ -484,152 +479,124 @@
           });
 
           this.hlsInstance.on(window.Hls.Events.ERROR, function (event, data) {
-            if (data.fatal) {
-              console.warn('Error fatal HLS:', data.type, data.details, data);
-              var httpCode = (data.response && data.response.code) ? data.response.code : 0;
+            if (!data.fatal) {
+              if (data.details === window.Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
+                if (self.video && !self.video.paused && self.video.currentTime > 0.5) {
+                  self.video.currentTime += 0.2;
+                }
+              }
+              return;
+            }
 
-              switch (data.type) {
-                case window.Hls.ErrorTypes.NETWORK_ERROR:
-                  self.networkRetryCount = (self.networkRetryCount || 0) + 1;
-                  var isManifestError = (data.details === 'manifestLoadError');
-                  var isFatalHttp = (httpCode === 403 || httpCode === 401 || httpCode === 404);
+            var httpCode = (data.response && data.response.code) ? data.response.code : 0;
 
-                  // Si el manifiesto falló o la red falla reiteradamente, probar respaldo de inmediato si existe
-                  if (self.backups && self.backups.length > 0 && (isManifestError || self.networkRetryCount >= 2)) {
-                    var altHls = self.backups.shift();
-                    console.warn('Fallo de red en HLS primario. Probando señal alternativa:', altHls);
-                    self.showToast('Conectando con señal alternativa...');
-                    self.networkRetryCount = 0;
-                    self.hlsInstance.loadSource(altHls);
-                    self.hlsInstance.startLoad();
-                    break;
-                  }
+            switch (data.type) {
+              case window.Hls.ErrorTypes.NETWORK_ERROR:
+                self.networkRetryCount++;
+                var isManifestError = (data.details === 'manifestLoadError');
+                var isFatalHttp = (httpCode === 403 || httpCode === 401 || httpCode === 404);
 
-                  // Si el error es 403 (enlace temporal caducado) y tenemos playerUrl, renovar señal automáticamente (máximo 1 vez por sesión)
-                  if (httpCode === 403 && self.currentItemInfo && self.currentItemInfo.playerUrl && !self.reExtracting && (self.reExtractCount || 0) < 1) {
-                    self.reExtracting = true;
-                    self.reExtractCount = (self.reExtractCount || 0) + 1;
-                    self.showToast('El enlace temporal caducó. Renovando señal...');
-                    var rProvider = self.currentItemInfo.provider || 'pelispedia';
-                    var rApi = '/api/movies?action=resolve&player_url=' + encodeURIComponent(self.currentItemInfo.playerUrl) + '&provider=' + encodeURIComponent(rProvider);
-                    var xhrR = new XMLHttpRequest();
-                    xhrR.open('GET', rApi, true);
-                    xhrR.onreadystatechange = function () {
-                      if (xhrR.readyState === 4) {
-                        self.reExtracting = false;
-                        if (xhrR.status === 200) {
-                          try {
-                            var freshRes = JSON.parse(xhrR.responseText);
-                            if (freshRes && freshRes.streamUrl) {
-                              console.warn('Señal renovada con éxito tras error 403:', freshRes.streamUrl);
-                              self.hasFatalError = false;
-                              self.networkRetryCount = 0;
-                              self.currentStreamUrl = freshRes.streamUrl;
-                              if (freshRes.backups && freshRes.backups.length > 0) {
-                                self.backups = freshRes.backups;
-                              }
-                              var currentPos = (self.video && self.video.currentTime) ? self.video.currentTime : (self.pendingStartTime || 0);
-                              self.pendingStartTime = currentPos;
-                              self.hlsInstance.loadSource(freshRes.streamUrl);
-                              self.hlsInstance.startLoad();
-                              return;
-                            }
-                          } catch (eFresh) { }
-                        }
-                        self.showToast('No se pudo renovar la señal (Error 403). Pulsa ATRÁS.');
-                      }
-                    };
-                    xhrR.send();
-                    break;
-                  }
-
-                  // Solo abortar si el manifiesto principal 404/403 o tras 6 reintentos seguidos fallidos
-                  if ((isManifestError && isFatalHttp) || self.networkRetryCount > 6) {
-                    console.warn('Fallo permanente de red en HLS (' + data.details + ', HTTP ' + httpCode + '). Deteniendo.');
-                    self.hasFatalError = true;
-                    self.showBuffering(false);
-                    clearTimeout(self.stallTimer);
-
-                    var msg = 'Error de conexión con el video. Pulsa ATRÁS para elegir otro.';
-                    if (httpCode === 403) {
-                      msg = 'Contenido restringido o bloqueado (Error 403). Pulsa ATRÁS.';
-                    } else if (httpCode === 404) {
-                      msg = 'Video no encontrado en el servidor (Error 404). Pulsa ATRÁS.';
-                    } else if (httpCode >= 500) {
-                      msg = 'Servidor temporalmente fuera de servicio (Error ' + httpCode + '). Pulsa ATRÁS.';
-                    } else if (isManifestError && httpCode === 0) {
-                      msg = 'Señal no disponible (Sin respuesta del servidor). Pulsa ATRÁS.';
-                    }
-
-                    self.showToast(msg);
-                    if (self.hlsInstance) {
-                      self.hlsInstance.destroy();
-                      self.hlsInstance = null;
-                    }
-                    break;
-                  }
-                  console.warn('Reintentando carga por red (intento ' + self.networkRetryCount + ')...');
-                  self.showBuffering(true, 'Reconectando video...');
+                if (self.backups && self.backups.length > 0 && (isManifestError || self.networkRetryCount >= 2)) {
+                  var altHls = self.backups.shift();
+                  self.showToast('Conectando con señal alternativa...');
+                  self.networkRetryCount = 0;
+                  self.hlsInstance.loadSource(altHls);
                   self.hlsInstance.startLoad();
                   break;
-                case window.Hls.ErrorTypes.MEDIA_ERROR:
-                  console.warn('Recuperando error de decodificación multimedia...');
-                  self.mediaErrorCount = (self.mediaErrorCount || 0) + 1;
-                  if (self.backups && self.backups.length > 0 && self.mediaErrorCount >= 2) {
-                    var directHls = self.backups.shift();
-                    console.warn('Cambiando a variante HLS directa por desincronización multimedia:', directHls);
-                    self.showToast('Optimizando señal de video...');
-                    self.mediaErrorCount = 0;
-                    self.hlsInstance.loadSource(directHls);
-                    self.hlsInstance.startLoad();
-                    break;
-                  }
-                  if (self.mediaErrorCount === 1) {
-                    self.hlsInstance.recoverMediaError();
-                  } else if (self.mediaErrorCount === 2) {
-                    if (self.hlsInstance.swapAudioCodec) {
-                      self.hlsInstance.swapAudioCodec();
+                }
+
+                if (httpCode === 403 && self.currentItemInfo && self.currentItemInfo.playerUrl && !self.reExtracting && self.reExtractCount < 1) {
+                  self.reExtracting = true;
+                  self.reExtractCount++;
+                  self.showToast('Renovando señal...');
+                  var rProvider = self.currentItemInfo.provider || 'pelispedia';
+                  var rApi = '/api/movies?action=resolve&player_url=' + encodeURIComponent(self.currentItemInfo.playerUrl) + '&provider=' + encodeURIComponent(rProvider);
+                  var xhrR = new XMLHttpRequest();
+                  xhrR.open('GET', rApi, true);
+                  xhrR.onreadystatechange = function () {
+                    if (xhrR.readyState === 4) {
+                      self.reExtracting = false;
+                      if (xhrR.status === 200) {
+                        try {
+                          var freshRes = JSON.parse(xhrR.responseText);
+                          if (freshRes && freshRes.streamUrl && self.hlsInstance) {
+                            self.hasFatalError = false;
+                            self.networkRetryCount = 0;
+                            self.currentStreamUrl = freshRes.streamUrl;
+                            if (freshRes.backups && freshRes.backups.length > 0) {
+                              self.backups = freshRes.backups;
+                            }
+                            self.pendingStartTime = (self.video && self.video.currentTime) ? self.video.currentTime : (self.pendingStartTime || 0);
+                            self.hlsInstance.loadSource(freshRes.streamUrl);
+                            self.hlsInstance.startLoad();
+                            return;
+                          }
+                        } catch (eFresh) { }
+                      }
+                      self.showToast('No se pudo renovar la señal (Error 403). Pulsa ATRÁS.');
                     }
-                    self.hlsInstance.recoverMediaError();
-                  } else {
-                    console.warn('Error irrecuperable de códec multimedia');
-                    self.hasFatalError = true;
-                    self.showToast('Error de decodificación en tu TV. Pulsa ATRÁS.');
-                    self.hlsInstance.destroy();
-                    self.hlsInstance = null;
-                  }
+                  };
+                  xhrR.send();
                   break;
-                default:
-                  if (self.backups && self.backups.length > 0) {
-                    var defAlt = self.backups.shift();
-                    console.warn('Error en HLS (' + data.details + '). Probando respaldo:', defAlt);
-                    self.showToast('Cargando servidor alternativo...');
-                    self.hlsInstance.loadSource(defAlt);
-                    self.hlsInstance.startLoad();
-                    break;
-                  }
-                  console.warn('Error irrecuperable en HLS:', data.details);
+                }
+
+                if ((isManifestError && isFatalHttp) || self.networkRetryCount > 5) {
                   self.hasFatalError = true;
                   self.showBuffering(false);
                   clearTimeout(self.stallTimer);
-                  self.showToast('Error en el stream. Pulsa ATRÁS.');
-                  self.hlsInstance.destroy();
-                  self.hlsInstance = null;
+                  var msg = 'Error de conexión con el video. Pulsa ATRÁS.';
+                  if (httpCode === 403) msg = 'Contenido bloqueado (Error 403). Pulsa ATRÁS.';
+                  else if (httpCode === 404) msg = 'Video no encontrado (Error 404). Pulsa ATRÁS.';
+                  else if (httpCode >= 500) msg = 'Servidor no disponible (Error ' + httpCode + '). Pulsa ATRÁS.';
+                  self.showToast(msg);
+                  self.destroyHlsInstance();
                   break;
-              }
-            } else if (data.details === window.Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
-              // El búfer se atascó brevemente: avanzar ligeramente para saltar micro-huecos de paquetes
-              if (self.video && !self.video.paused && self.video.currentTime > 0.5) {
-                self.video.currentTime += 0.2;
-              }
+                }
+
+                self.showBuffering(true, 'Reconectando video...');
+                self.hlsInstance.startLoad();
+                break;
+
+              case window.Hls.ErrorTypes.MEDIA_ERROR:
+                self.mediaErrorCount++;
+                if (self.backups && self.backups.length > 0 && self.mediaErrorCount >= 2) {
+                  var directHls = self.backups.shift();
+                  self.showToast('Optimizando señal de video...');
+                  self.mediaErrorCount = 0;
+                  self.hlsInstance.loadSource(directHls);
+                  self.hlsInstance.startLoad();
+                  break;
+                }
+                if (self.mediaErrorCount === 1) {
+                  self.hlsInstance.recoverMediaError();
+                } else if (self.mediaErrorCount === 2) {
+                  if (self.hlsInstance.swapAudioCodec) self.hlsInstance.swapAudioCodec();
+                  self.hlsInstance.recoverMediaError();
+                } else {
+                  self.hasFatalError = true;
+                  self.showToast('Error de códec en tu TV. Pulsa ATRÁS.');
+                  self.destroyHlsInstance();
+                }
+                break;
+
+              default:
+                if (self.backups && self.backups.length > 0) {
+                  var defAlt = self.backups.shift();
+                  self.showToast('Cargando servidor alternativo...');
+                  self.hlsInstance.loadSource(defAlt);
+                  self.hlsInstance.startLoad();
+                  break;
+                }
+                self.hasFatalError = true;
+                self.showBuffering(false);
+                clearTimeout(self.stallTimer);
+                self.showToast('Error en el stream. Pulsa ATRÁS.');
+                self.destroyHlsInstance();
+                break;
             }
           });
-        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-          // Fallback para Safari donde Hls.js nativo es óptimo
-          video.src = streamUrl;
-          video.load();
-          self.safePlay(video);
         } else {
+          // Reproducción HLS nativa (Safari / Smart TVs con soporte HLS nativo)
           video.src = streamUrl;
           video.load();
           self.safePlay(video);
@@ -637,21 +604,28 @@
       } else {
         // Video MP4 directo
         video.src = streamUrl;
-        var onCanPlay = function () {
-          video.removeEventListener('canplay', onCanPlay);
-          self.safePlay(video);
-        };
-        video.addEventListener('canplay', onCanPlay, false);
         video.load();
         self.safePlay(video);
       }
 
       this.showOSD();
 
-      // Interceptar teclas del control remoto mientras el reproductor está activo
-      window.SpatialNav.setKeyHandler(function (keyCode) {
-        return self.handlePlayerKeys(keyCode);
-      });
+      if (window.SpatialNav) {
+        window.SpatialNav.setKeyHandler(function (keyCode) {
+          return self.handlePlayerKeys(keyCode);
+        });
+      }
+    },
+
+    destroyHlsInstance: function () {
+      if (this.hlsInstance) {
+        try {
+          this.hlsInstance.stopLoad();
+          this.hlsInstance.detachMedia();
+          this.hlsInstance.destroy();
+        } catch (e) { }
+        this.hlsInstance = null;
+      }
     },
 
     applyPendingSeek: function () {
@@ -675,17 +649,15 @@
       var key = this.currentItemInfo.episodeKey || this.currentItemInfo.slug || this.currentItemInfo.title;
       if (!key) return;
 
-      // ¡NUNCA guardar canales de televisión en vivo (Pluto TV, IPTV, transmisiones continuas) en "Continuar Viendo"!
       var isLiveChannel = (this.currentItemInfo.kind === 'canal') ||
                           (this.currentItemInfo.provider === 'pluto') ||
                           (this.currentItemInfo.provider === 'channels') ||
                           (this.currentItemInfo.provider === 'iptv') ||
                           (this.currentItemInfo.isLive === true) ||
-                          (dur < 300) || // Ventanas deslizantes HLS en vivo (ej: 50s, 70s, 110s)
+                          (dur < 300) ||
                           (dur === Infinity);
 
       if (isLiveChannel) {
-        // Asegurar que si existía previamente una entrada para este canal, se purgue de localStorage
         try {
           var rawOld = localStorage.getItem('tv_watch_progress');
           if (rawOld) {
@@ -727,10 +699,11 @@
     },
 
     safePlay: function (video) {
+      if (!video) return;
       var playPromise = video.play();
       if (playPromise !== undefined && typeof playPromise.catch === 'function') {
         playPromise.catch(function (error) {
-          console.warn('Auto-play pausado (requiere interacción):', error.message);
+          console.warn('Auto-play pausado:', error.message);
         });
       }
     },
@@ -749,46 +722,35 @@
 
       this.currentStreamUrl = null;
       clearTimeout(this.stallTimer);
+      clearTimeout(this.osdTimer);
+      clearTimeout(this.toastTimer);
       this.hasFatalError = false;
       this.networkRetryCount = 0;
       this.showBuffering(false);
 
-      if (this.hlsInstance) {
-        try {
-          this.hlsInstance.stopLoad();
-          this.hlsInstance.detachMedia();
-          this.hlsInstance.destroy();
-        } catch (eHls) { }
-        this.hlsInstance = null;
-      }
+      // 1. Destruir HLS.js primero
+      this.destroyHlsInstance();
 
-      this.modal.style.display = 'none';
-      try {
-        this.video.pause();
-        this.video.removeAttribute('src');
-        this.video.src = '';
-        this.video.load(); // Libera el hardware video decoder y buffers nativos de la TV
-      } catch (eSrc) { }
+      // 2. Destruir el nodo <video> del DOM para liberar hardware decoder y GPU
+      this.destroyVideoElement();
 
-      if (this.toastEl) {
-        this.toastEl.style.display = 'none';
-      }
+      // 3. Liberar referencias de metadatos
+      this.currentItemInfo = null;
+      this.backups = [];
 
-      clearTimeout(this.osdTimer);
       if (this.modal) {
-        window.SpatialNav.removeClass(this.modal, 'cursor-hidden');
+        this.modal.style.display = 'none';
+        if (window.SpatialNav) window.SpatialNav.removeClass(this.modal, 'cursor-hidden');
       }
-      if (this.osd) {
-        window.SpatialNav.removeClass(this.osd, 'hidden');
-      }
-      if (this.btnFloatingClose) {
-        window.SpatialNav.removeClass(this.btnFloatingClose, 'hidden');
-      }
+      if (this.toastEl) this.toastEl.style.display = 'none';
+      if (this.osd && window.SpatialNav) window.SpatialNav.removeClass(this.osd, 'hidden');
+      if (this.btnFloatingClose && window.SpatialNav) window.SpatialNav.removeClass(this.btnFloatingClose, 'hidden');
 
-      // Restaurar el control a la navegación espacial normal
-      window.SpatialNav.setKeyHandler(null);
-      if (this.lastFocusedElement) {
-        window.SpatialNav.focusElement(this.lastFocusedElement);
+      if (window.SpatialNav) {
+        window.SpatialNav.setKeyHandler(null);
+        if (this.lastFocusedElement) {
+          window.SpatialNav.focusElement(this.lastFocusedElement);
+        }
       }
     },
 
@@ -821,15 +783,14 @@
         });
       }
       this.currentSubtitleTrack = this.hlsInstance.subtitleTrack;
-
       this.renderTrackButtons();
     },
 
     detectNativeTracks: function () {
       var self = this;
-      if (this.hlsInstance) return;
+      if (this.hlsInstance || !this.video) return;
 
-      if (this.video && this.video.audioTracks && this.video.audioTracks.length > 1) {
+      if (this.video.audioTracks && this.video.audioTracks.length > 1) {
         this.audioTracks = [];
         for (var i = 0; i < this.video.audioTracks.length; i++) {
           var natAudio = this.video.audioTracks[i];
@@ -839,13 +800,11 @@
             index: i,
             name: self.formatTrackName(aName, natAudio.language)
           });
-          if (natAudio.enabled) {
-            this.currentAudioTrack = i;
-          }
+          if (natAudio.enabled) this.currentAudioTrack = i;
         }
       }
 
-      if (this.video && this.video.textTracks && this.video.textTracks.length > 0) {
+      if (this.video.textTracks && this.video.textTracks.length > 0) {
         this.subtitleTracks = [];
         for (var j = 0; j < this.video.textTracks.length; j++) {
           var t = this.video.textTracks[j];
@@ -856,9 +815,7 @@
               index: j,
               name: self.formatTrackName(sName, t.language)
             });
-            if (t.mode === 'showing') {
-              this.currentSubtitleTrack = j;
-            }
+            if (t.mode === 'showing') this.currentSubtitleTrack = j;
           }
         }
       }
@@ -876,15 +833,9 @@
         if (/castellano|spain/i.test(n)) return 'Castellano';
         return 'Español';
       }
-      if (l === 'en' || l === 'eng' || /ingles|english/i.test(n)) {
-        return 'English';
-      }
-      if (l === 'ja' || l === 'jpn' || /japones|japanese/i.test(n)) {
-        return 'Japonés (Original)';
-      }
-      if (l === 'pt' || l === 'por' || /portugues|portuguese/i.test(n)) {
-        return 'Português';
-      }
+      if (l === 'en' || l === 'eng' || /ingles|english/i.test(n)) return 'English';
+      if (l === 'ja' || l === 'jpn' || /japones|japanese/i.test(n)) return 'Japonés (Original)';
+      if (l === 'pt' || l === 'por' || /portugues|portuguese/i.test(n)) return 'Português';
       return n;
     },
 
@@ -915,7 +866,7 @@
 
     cycleAudioTrack: function () {
       if (this.audioTracks.length <= 1) {
-        this.showToast('Audio: Única pista estéreo disponible');
+        this.showToast('Audio: Única pista disponible');
         return;
       }
       var nextIndex = (this.currentAudioTrack + 1) % this.audioTracks.length;
@@ -941,19 +892,11 @@
 
     cycleSubtitleTrack: function () {
       if (this.subtitleTracks.length === 0) {
-        this.showToast('Subtítulos: No disponibles en este stream');
+        this.showToast('Subtítulos: No disponibles');
         return;
       }
-
-      var nextIndex;
-      if (this.currentSubtitleTrack === -1) {
-        nextIndex = 0;
-      } else if (this.currentSubtitleTrack + 1 < this.subtitleTracks.length) {
-        nextIndex = this.currentSubtitleTrack + 1;
-      } else {
-        nextIndex = -1; // Desactivar
-      }
-
+      var nextIndex = (this.currentSubtitleTrack === -1) ? 0 :
+                      (this.currentSubtitleTrack + 1 < this.subtitleTracks.length ? this.currentSubtitleTrack + 1 : -1);
       this.setSubtitleTrack(nextIndex);
     },
 
@@ -985,23 +928,14 @@
 
     showToast: function (msg) {
       var self = this;
-      if (!this.toastEl) {
-        this.toastEl = document.getElementById('player-toast');
-      }
       if (!this.toastEl) return;
 
       this.toastEl.innerText = msg;
       this.toastEl.style.display = 'block';
-      this.toastEl.style.opacity = '1';
 
       clearTimeout(this.toastTimer);
       this.toastTimer = setTimeout(function () {
-        if (self.toastEl) {
-          self.toastEl.style.opacity = '0';
-          setTimeout(function () {
-            if (self.toastEl) self.toastEl.style.display = 'none';
-          }, 300);
-        }
+        if (self.toastEl) self.toastEl.style.display = 'none';
       }, 2500);
     },
 
@@ -1009,25 +943,19 @@
       var KEYS = window.SpatialNav.KEYS;
       this.showOSD();
 
-      // Atajo Tecla 'A' (65) o Botón Verde (404) para cambiar Pista de Audio
       if (keyCode === 65 || keyCode === 404 || keyCode === 97) {
         this.cycleAudioTrack();
         return true;
       }
-
-      // Atajo Tecla 'S' (83) o Botón Amarillo (405) para cambiar Subtítulos
       if (keyCode === 83 || keyCode === 405 || keyCode === 115) {
         this.cycleSubtitleTrack();
         return true;
       }
-
-      // Atajo Tecla 'F' (70) o Botón Azul (406 / 102) para Pantalla Completa
       if (keyCode === 70 || keyCode === 406 || keyCode === 102) {
         this.toggleFullscreen();
         return true;
       }
 
-      // Verificar si el foco actual está en uno de los botones del OSD o en el botón flotante cerrar
       var activeEl = document.activeElement;
       var curNav = window.SpatialNav ? window.SpatialNav.currentFocused : null;
       var currentFocus = curNav || activeEl;
@@ -1036,84 +964,53 @@
 
       if (isCloseFocused) {
         switch (keyCode) {
-          case KEYS.ENTER:
-            this.close();
-            return true;
-          case KEYS.DOWN:
-            this.hideOSD();
-            return true;
+          case KEYS.ENTER: this.close(); return true;
+          case KEYS.DOWN: this.hideOSD(); return true;
           case KEYS.LEFT:
           case KEYS.RIGHT:
-          case KEYS.UP:
-            return true;
+          case KEYS.UP: return true;
         }
       }
 
       if (isOsdFocused) {
         switch (keyCode) {
           case KEYS.ENTER:
-            if (currentFocus && typeof currentFocus.click === 'function') {
-              currentFocus.click();
-            }
+            if (currentFocus && typeof currentFocus.click === 'function') currentFocus.click();
             return true;
-          case KEYS.LEFT:
-            window.SpatialNav.move('left');
-            return true;
-          case KEYS.RIGHT:
-            window.SpatialNav.move('right');
-            return true;
-          case KEYS.DOWN:
-            this.hideOSD();
-            return true;
+          case KEYS.LEFT: window.SpatialNav.move('left'); return true;
+          case KEYS.RIGHT: window.SpatialNav.move('right'); return true;
+          case KEYS.DOWN: this.hideOSD(); return true;
           case KEYS.UP:
-            if (this.btnFloatingClose) {
-              window.SpatialNav.focusElement(this.btnFloatingClose);
-            }
+            if (this.btnFloatingClose) window.SpatialNav.focusElement(this.btnFloatingClose);
             return true;
         }
       }
 
-      // Controles normales cuando el foco está sobre la pantalla del video
       switch (keyCode) {
         case KEYS.ENTER:
         case KEYS.PLAY:
         case KEYS.PLAY_PAUSE:
         case KEYS.PAUSE:
-          if (this.video.paused) {
-            this.video.play();
-          } else {
-            this.video.pause();
-          }
+          this.togglePlayPause();
           return true;
 
         case KEYS.LEFT:
         case KEYS.REWIND:
-          this.video.currentTime = Math.max(0, this.video.currentTime - 10);
+          this.rewind(10);
           return true;
 
         case KEYS.RIGHT:
         case KEYS.FAST_FWD:
-          if (this.video.duration) {
-            this.video.currentTime = Math.min(this.video.duration, this.video.currentTime + 10);
-          }
+          this.forward(10);
           return true;
 
         case KEYS.UP:
           this.showOSD();
-          var targetBtn = null;
-          if (this.btnPlayPause) {
-            targetBtn = this.btnPlayPause;
-          } else if (this.btnAudio && this.btnAudio.style.display !== 'none') {
-            targetBtn = this.btnAudio;
-          } else if (this.btnSubs && this.btnSubs.style.display !== 'none') {
-            targetBtn = this.btnSubs;
-          } else if (this.btnFullscreen) {
-            targetBtn = this.btnFullscreen;
-          }
-
-          if (targetBtn) {
-            window.SpatialNav.focusElement(targetBtn);
-          }
+          var targetBtn = this.btnPlayPause ||
+                          (this.btnAudio && this.btnAudio.style.display !== 'none' ? this.btnAudio : null) ||
+                          (this.btnSubs && this.btnSubs.style.display !== 'none' ? this.btnSubs : null) ||
+                          this.btnFullscreen;
+          if (targetBtn) window.SpatialNav.focusElement(targetBtn);
           return true;
 
         case KEYS.DOWN:
@@ -1139,15 +1036,9 @@
 
     showOSD: function () {
       var self = this;
-      if (this.osd) {
-        window.SpatialNav.removeClass(this.osd, 'hidden');
-      }
-      if (this.btnFloatingClose) {
-        window.SpatialNav.removeClass(this.btnFloatingClose, 'hidden');
-      }
-      if (this.modal) {
-        window.SpatialNav.removeClass(this.modal, 'cursor-hidden');
-      }
+      if (this.osd) window.SpatialNav.removeClass(this.osd, 'hidden');
+      if (this.btnFloatingClose) window.SpatialNav.removeClass(this.btnFloatingClose, 'hidden');
+      if (this.modal) window.SpatialNav.removeClass(this.modal, 'cursor-hidden');
 
       clearTimeout(this.osdTimer);
       this.osdTimer = setTimeout(function () {
@@ -1158,17 +1049,10 @@
     },
 
     hideOSD: function () {
-      if (this.osd) {
-        window.SpatialNav.addClass(this.osd, 'hidden');
-      }
-      if (this.btnFloatingClose) {
-        window.SpatialNav.addClass(this.btnFloatingClose, 'hidden');
-      }
-      if (this.modal) {
-        window.SpatialNav.addClass(this.modal, 'cursor-hidden');
-      }
+      if (this.osd) window.SpatialNav.addClass(this.osd, 'hidden');
+      if (this.btnFloatingClose) window.SpatialNav.addClass(this.btnFloatingClose, 'hidden');
+      if (this.modal) window.SpatialNav.addClass(this.modal, 'cursor-hidden');
 
-      // Quitar foco visual de cualquier botón de los controles para no dejar caja verde flotando
       var activeEl = document.activeElement;
       if (activeEl && ((this.osd && this.osd.contains(activeEl)) || this.btnFloatingClose === activeEl)) {
         if (typeof activeEl.blur === 'function') activeEl.blur();
@@ -1179,37 +1063,29 @@
           window.SpatialNav.currentFocused = null;
         }
       }
-      if (this.video && typeof this.video.focus === 'function') {
-        try { this.video.focus(); } catch (e) { }
-      }
     },
 
     updateProgress: function () {
       if (!this.video || !this.video.duration || this.video.duration === Infinity) {
         var isVod = this.currentItemInfo && (this.currentItemInfo.kind === 'serie' || this.currentItemInfo.kind === 'movie' || this.currentItemInfo.kind === 'anime');
-      var isLive = !isVod && this.currentItemInfo && (this.currentItemInfo.provider === 'pluto' || this.currentItemInfo.isLive === true || this.currentItemInfo.kind === 'canal');
+        var isLive = !isVod && this.currentItemInfo && (this.currentItemInfo.provider === 'pluto' || this.currentItemInfo.isLive === true || this.currentItemInfo.kind === 'canal');
         if (isLive) {
-          this.progressBar.style.width = '100%';
-          if (this.timeDisplay) {
-            this.timeDisplay.innerHTML = '<span>EN VIVO</span>';
-          }
+          if (this.progressBar) this.progressBar.style.width = '100%';
+          if (this.timeDisplay) this.timeDisplay.innerHTML = '<span>EN VIVO</span>';
         } else {
-          this.progressBar.style.width = '0%';
-          if (this.timeDisplay) {
-            this.timeDisplay.innerHTML = '<span>00:00</span> / <span>--:--</span>';
-          }
+          if (this.progressBar) this.progressBar.style.width = '0%';
+          if (this.timeDisplay) this.timeDisplay.innerHTML = '<span>00:00</span> / <span>--:--</span>';
         }
         return;
       }
+
       var current = this.video.currentTime;
       var duration = this.video.duration;
       var percent = (current / duration) * 100;
-      this.progressBar.style.width = percent + '%';
+      if (this.progressBar) this.progressBar.style.width = percent + '%';
 
-      var curText = this.formatTime(current);
-      var durText = this.formatTime(duration);
       if (this.timeDisplay) {
-        this.timeDisplay.innerHTML = '<span>' + curText + '</span> / <span>' + durText + '</span>';
+        this.timeDisplay.innerHTML = '<span>' + this.formatTime(current) + '</span> / <span>' + this.formatTime(duration) + '</span>';
       }
     },
 
