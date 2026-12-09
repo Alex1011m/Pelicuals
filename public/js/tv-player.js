@@ -53,6 +53,59 @@
       this.initialized = true;
 
       this.modal = document.getElementById('tv-player-modal');
+      var self = this;
+
+      // Throttle estricto en mousemove (máximo 1 vez cada 400ms para no ahogar la CPU del TV)
+      if (this.modal) {
+        var onUserActivity = function (e) {
+          if (e && (e.type === 'mousemove' || e.type === 'pointermove')) {
+            var now = Date.now();
+            if (now - self.lastMouseMoveTime < 400) return;
+            self.lastMouseMoveTime = now;
+          }
+          self.showOSD();
+        };
+        this.modal.addEventListener('mousemove', onUserActivity, false);
+        this.modal.addEventListener('touchstart', onUserActivity, false);
+        this.modal.addEventListener('click', onUserActivity, false);
+      }
+    },
+
+    // Monta los controles OSD y UI del reproductor en #tv-player-modal bajo demanda
+    mountPlayerModalDOM: function () {
+      if (!this.modal) {
+        this.modal = document.getElementById('tv-player-modal');
+      }
+      if (!this.modal) return false;
+
+      this.modal.innerHTML =
+        '<button id="btn-player-close" class="btn-player-floating-close focusable" tabindex="0" title="Cerrar reproductor">&#10005; VOLVER</button>' +
+        '<div id="player-buffering-indicator" class="player-buffering" style="display: none;">' +
+          '<div class="tv-spinner"></div>' +
+          '<div id="buffering-text" class="buffering-text" style="display: none;"></div>' +
+        '</div>' +
+        '<div id="player-toast" class="player-toast" style="display: none;"></div>' +
+        '<div id="player-osd" class="player-osd">' +
+          '<div id="osd-title" class="osd-title">Reproduciendo video</div>' +
+          '<div class="osd-progress-container" id="osd-progress-container" title="Haz clic para saltar a este minuto">' +
+            '<div id="osd-progress-bar" class="osd-progress-bar"></div>' +
+          '</div>' +
+          '<div id="osd-time-display" class="osd-time-display">' +
+            '<div id="time-labels">' +
+              '<span>00:00</span>' +
+              '<span>--:--</span>' +
+            '</div>' +
+            '<div class="osd-controls-row">' +
+              '<button id="btn-player-rewind" class="btn-player-action focusable" tabindex="0" title="Retroceder 10s">&#9668;&#9668; -10s</button>' +
+              '<button id="btn-player-playpause" class="btn-player-action btn-player-playpause focusable" tabindex="0" title="Reproducir / Pausar">&#10074;&#10074;</button>' +
+              '<button id="btn-player-forward" class="btn-player-action focusable" tabindex="0" title="Avanzar 10s">+10s &#9658;&#9658;</button>' +
+              '<button id="btn-audio-toggle" class="btn-player-action focusable" tabindex="0" style="display: none;">Audio: Estándar</button>' +
+              '<button id="btn-subs-toggle" class="btn-player-action focusable" tabindex="0" style="display: none;">Subs: Desactivados</button>' +
+              '<button id="btn-fullscreen-toggle" class="btn-fullscreen focusable" tabindex="0">Pantalla Completa (F)</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
       this.osd = document.getElementById('player-osd');
       this.titleEl = document.getElementById('osd-title');
       this.progressBar = document.getElementById('osd-progress-bar');
@@ -70,21 +123,6 @@
       this.bufferingTextEl = document.getElementById('buffering-text');
 
       var self = this;
-
-      // Throttle estricto en mousemove (máximo 1 vez cada 400ms para no ahogar la CPU del TV)
-      if (this.modal) {
-        var onUserActivity = function (e) {
-          if (e && (e.type === 'mousemove' || e.type === 'pointermove')) {
-            var now = Date.now();
-            if (now - self.lastMouseMoveTime < 400) return;
-            self.lastMouseMoveTime = now;
-          }
-          self.showOSD();
-        };
-        this.modal.addEventListener('mousemove', onUserActivity, false);
-        this.modal.addEventListener('touchstart', onUserActivity, false);
-        this.modal.addEventListener('click', onUserActivity, false);
-      }
 
       if (this.btnFloatingClose) {
         this.btnFloatingClose.addEventListener('click', function (e) {
@@ -129,22 +167,48 @@
       }
 
       if (this.btnFullscreen) {
-        this.btnFullscreen.addEventListener('click', function () {
+        this.btnFullscreen.addEventListener('click', function (e) {
+          e.stopPropagation();
           self.toggleFullscreen();
         }, false);
       }
 
       if (this.btnAudio) {
-        this.btnAudio.addEventListener('click', function () {
+        this.btnAudio.addEventListener('click', function (e) {
+          e.stopPropagation();
           self.cycleAudioTrack();
         }, false);
       }
 
       if (this.btnSubs) {
-        this.btnSubs.addEventListener('click', function () {
+        this.btnSubs.addEventListener('click', function (e) {
+          e.stopPropagation();
           self.cycleSubtitleTrack();
         }, false);
       }
+
+      return true;
+    },
+
+    unmountPlayerModalDOM: function () {
+      if (this.modal) {
+        this.modal.innerHTML = '';
+      }
+      this.osd = null;
+      this.titleEl = null;
+      this.progressBar = null;
+      this.progressContainer = null;
+      this.timeDisplay = null;
+      this.btnFloatingClose = null;
+      this.btnPlayPause = null;
+      this.btnRewind = null;
+      this.btnForward = null;
+      this.btnFullscreen = null;
+      this.btnAudio = null;
+      this.btnSubs = null;
+      this.toastEl = null;
+      this.bufferingEl = null;
+      this.bufferingTextEl = null;
     },
 
     // Crea un nodo <video> limpio desde cero (obliga al firmware del TV a asignar memoria limpia)
@@ -372,6 +436,7 @@
 
     play: function (title, streamUrl, type, startTime, itemInfo, onEndedCallback) {
       if (!this.initialized) this.init();
+      this.mountPlayerModalDOM();
 
       this.hasFatalError = false;
       this.networkRetryCount = 0;
@@ -734,7 +799,10 @@
       // 2. Destruir el nodo <video> del DOM para liberar hardware decoder y GPU
       this.destroyVideoElement();
 
-      // 3. Liberar referencias de metadatos
+      // 3. Desmontar los controles del reproductor para liberar RAM
+      this.unmountPlayerModalDOM();
+
+      // 4. Liberar referencias de metadatos
       this.currentItemInfo = null;
       this.backups = [];
 
@@ -742,9 +810,6 @@
         this.modal.style.display = 'none';
         if (window.SpatialNav) window.SpatialNav.removeClass(this.modal, 'cursor-hidden');
       }
-      if (this.toastEl) this.toastEl.style.display = 'none';
-      if (this.osd && window.SpatialNav) window.SpatialNav.removeClass(this.osd, 'hidden');
-      if (this.btnFloatingClose && window.SpatialNav) window.SpatialNav.removeClass(this.btnFloatingClose, 'hidden');
 
       if (window.SpatialNav) {
         window.SpatialNav.setKeyHandler(null);
