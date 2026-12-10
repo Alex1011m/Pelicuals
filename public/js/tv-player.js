@@ -9,6 +9,7 @@
     initialized: false,
     modal: null,
     video: null,
+    youtubeIframe: null,
     osd: null,
     titleEl: null,
     progressBar: null,
@@ -293,6 +294,37 @@
       this.video = null;
     },
 
+    createFreshYoutubeIframe: function (videoId) {
+      this.destroyVideoElement();
+      this.destroyYoutubeIframe();
+
+      var ifr = document.createElement('iframe');
+      ifr.id = 'main-youtube-iframe';
+      ifr.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; border:0; background:#000;';
+      ifr.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+      ifr.setAttribute('allowfullscreen', 'true');
+      ifr.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoId) + '?autoplay=1&rel=0&modestbranding=1&playsinline=1';
+
+      if (this.modal) {
+        this.modal.insertBefore(ifr, this.modal.firstChild);
+      }
+      this.youtubeIframe = ifr;
+      return ifr;
+    },
+
+    destroyYoutubeIframe: function () {
+      var oldIfr = this.youtubeIframe || document.getElementById('main-youtube-iframe');
+      if (oldIfr) {
+        try {
+          oldIfr.src = 'about:blank';
+          if (oldIfr.parentNode) {
+            oldIfr.parentNode.removeChild(oldIfr);
+          }
+        } catch (e) { }
+      }
+      this.youtubeIframe = null;
+    },
+
     bindVideoEvents: function (vid) {
       var self = this;
 
@@ -537,10 +569,36 @@
 
       // Limpiar instancia HLS previa
       this.destroyHlsInstance();
+      this.destroyYoutubeIframe();
+
+      var self = this;
+      var isYoutube = (type === 'youtube') || (streamUrl && streamUrl.indexOf('yt:') === 0);
+
+      if (isYoutube) {
+        var ytId = String(streamUrl || '').replace(/^yt:/, '').trim();
+        this.destroyVideoElement();
+        this.showBuffering(false);
+        if (this.progressContainer) this.progressContainer.style.display = 'none';
+        if (this.timeDisplay) this.timeDisplay.innerHTML = '<span>YOUTUBE OFICIAL HD</span>';
+        if (this.btnPlayPause) this.btnPlayPause.style.display = 'none';
+        if (this.btnRewind) this.btnRewind.style.display = 'none';
+        if (this.btnForward) this.btnForward.style.display = 'none';
+        if (this.btnSkipIntro) this.btnSkipIntro.style.display = 'none';
+        this.createFreshYoutubeIframe(ytId);
+        this.showOSD();
+        if (this.btnFloatingClose && window.SpatialNav) {
+          window.SpatialNav.focusElement(this.btnFloatingClose);
+        }
+        if (window.SpatialNav) {
+          window.SpatialNav.setKeyHandler(function (keyCode) {
+            return self.handlePlayerKeys(keyCode);
+          });
+        }
+        return;
+      }
 
       // Crear elemento <video> completamente nuevo para evitar fugas del decodificador
       var video = this.createFreshVideoElement();
-      var self = this;
       var isHls = (type === 'hls') || (streamUrl && streamUrl.indexOf('.m3u8') !== -1);
 
       if (isHls) {
@@ -852,6 +910,7 @@
 
       // 2. Destruir el nodo <video> del DOM para liberar hardware decoder y GPU
       this.destroyVideoElement();
+      this.destroyYoutubeIframe();
 
       // 3. Desmontar los controles del reproductor para liberar RAM
       this.unmountPlayerModalDOM();
