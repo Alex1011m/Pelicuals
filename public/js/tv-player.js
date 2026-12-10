@@ -21,6 +21,10 @@
     btnFullscreen: null,
     btnAudio: null,
     btnSubs: null,
+    btnQuality: null,
+    btnSkipIntro: null,
+    btnServerSwitch: null,
+    btnNextEpisode: null,
     toastEl: null,
     bufferingEl: null,
     bufferingTextEl: null,
@@ -47,6 +51,8 @@
     currentAudioTrack: 0,
     subtitleTracks: [],
     currentSubtitleTrack: -1,
+    qualityLevels: [],
+    currentQualityLevel: -1,
 
     init: function () {
       if (this.initialized) return;
@@ -99,6 +105,10 @@
               '<button id="btn-player-rewind" class="btn-player-action focusable" tabindex="0" title="Retroceder 10s">&#9668;&#9668; -10s</button>' +
               '<button id="btn-player-playpause" class="btn-player-action btn-player-playpause focusable" tabindex="0" title="Reproducir / Pausar">&#10074;&#10074;</button>' +
               '<button id="btn-player-forward" class="btn-player-action focusable" tabindex="0" title="Avanzar 10s">+10s &#9658;&#9658;</button>' +
+              '<button id="btn-player-skip-intro" class="btn-player-action focusable" tabindex="0" style="display: none;" title="Saltar intro (+85s)">Saltar Intro +85s</button>' +
+              '<button id="btn-next-episode" class="btn-player-action focusable" tabindex="0" style="display: none;" title="Ir al siguiente episodio">Siguiente &#9658;&#10074;</button>' +
+              '<button id="btn-quality-toggle" class="btn-player-action focusable" tabindex="0" style="display: none;">Calidad: Auto</button>' +
+              '<button id="btn-server-switch" class="btn-player-action focusable" tabindex="0" style="display: none;">Cambiar Servidor</button>' +
               '<button id="btn-audio-toggle" class="btn-player-action focusable" tabindex="0" style="display: none;">Audio: Estándar</button>' +
               '<button id="btn-subs-toggle" class="btn-player-action focusable" tabindex="0" style="display: none;">Subs: Desactivados</button>' +
               '<button id="btn-fullscreen-toggle" class="btn-fullscreen focusable" tabindex="0">Pantalla Completa (F)</button>' +
@@ -118,6 +128,10 @@
       this.btnFullscreen = document.getElementById('btn-fullscreen-toggle');
       this.btnAudio = document.getElementById('btn-audio-toggle');
       this.btnSubs = document.getElementById('btn-subs-toggle');
+      this.btnQuality = document.getElementById('btn-quality-toggle');
+      this.btnSkipIntro = document.getElementById('btn-player-skip-intro');
+      this.btnServerSwitch = document.getElementById('btn-server-switch');
+      this.btnNextEpisode = document.getElementById('btn-next-episode');
       this.toastEl = document.getElementById('player-toast');
       this.bufferingEl = document.getElementById('player-buffering-indicator');
       this.bufferingTextEl = document.getElementById('buffering-text');
@@ -187,6 +201,34 @@
         }, false);
       }
 
+      if (this.btnQuality) {
+        this.btnQuality.addEventListener('click', function (e) {
+          e.stopPropagation();
+          self.cycleQuality();
+        }, false);
+      }
+
+      if (this.btnSkipIntro) {
+        this.btnSkipIntro.addEventListener('click', function (e) {
+          e.stopPropagation();
+          self.skipIntro();
+        }, false);
+      }
+
+      if (this.btnServerSwitch) {
+        this.btnServerSwitch.addEventListener('click', function (e) {
+          e.stopPropagation();
+          self.switchBackupServer();
+        }, false);
+      }
+
+      if (this.btnNextEpisode) {
+        this.btnNextEpisode.addEventListener('click', function (e) {
+          e.stopPropagation();
+          self.playNextEpisode();
+        }, false);
+      }
+
       return true;
     },
 
@@ -206,6 +248,10 @@
       this.btnFullscreen = null;
       this.btnAudio = null;
       this.btnSubs = null;
+      this.btnQuality = null;
+      this.btnSkipIntro = null;
+      this.btnServerSwitch = null;
+      this.btnNextEpisode = null;
       this.toastEl = null;
       this.bufferingEl = null;
       this.bufferingTextEl = null;
@@ -478,6 +524,14 @@
       this.currentAudioTrack = 0;
       this.subtitleTracks = [];
       this.currentSubtitleTrack = -1;
+      this.qualityLevels = [];
+      this.currentQualityLevel = -1;
+      if (this.btnSkipIntro) {
+        this.btnSkipIntro.style.display = isVod ? 'inline-block' : 'none';
+      }
+      if (this.btnNextEpisode) {
+        this.btnNextEpisode.style.display = (typeof this.onEndedCallback === 'function') ? 'inline-block' : 'none';
+      }
       this.renderTrackButtons();
       this.updatePlayPauseButton(false);
 
@@ -848,6 +902,16 @@
         });
       }
       this.currentSubtitleTrack = this.hlsInstance.subtitleTrack;
+
+      var rawLevels = this.hlsInstance.levels || [];
+      this.qualityLevels = [];
+      for (var k = 0; k < rawLevels.length; k++) {
+        var lvl = rawLevels[k];
+        var lbl = lvl.height ? (lvl.height + 'p') : ('Nivel ' + (k + 1));
+        this.qualityLevels.push({ index: k, label: lbl });
+      }
+      this.currentQualityLevel = (typeof this.hlsInstance.currentLevel === 'number') ? this.hlsInstance.currentLevel : -1;
+
       this.renderTrackButtons();
     },
 
@@ -927,6 +991,85 @@
           this.btnSubs.style.display = 'none';
         }
       }
+
+      if (this.btnQuality) {
+        if (this.qualityLevels.length > 1) {
+          this.btnQuality.style.display = 'inline-block';
+          var qLabel = 'Auto';
+          if (this.currentQualityLevel >= 0 && this.qualityLevels[this.currentQualityLevel]) {
+            qLabel = this.qualityLevels[this.currentQualityLevel].label;
+          }
+          this.btnQuality.innerHTML = 'Calidad: <strong>' + qLabel + '</strong>';
+        } else {
+          this.btnQuality.style.display = 'none';
+        }
+      }
+
+      if (this.btnServerSwitch) {
+        this.btnServerSwitch.style.display = (this.backups && this.backups.length > 0) ? 'inline-block' : 'none';
+      }
+    },
+
+    skipIntro: function () {
+      if (!this.video) return;
+      this.forward(85);
+      this.showToast('Intro saltada (+85s)');
+    },
+
+    playNextEpisode: function () {
+      if (typeof this.onEndedCallback === 'function') {
+        this.saveProgress();
+        this.onEndedCallback();
+      } else {
+        this.showToast('No hay siguiente episodio disponible');
+      }
+    },
+
+    cycleQuality: function () {
+      if (!this.hlsInstance || this.qualityLevels.length <= 1) {
+        this.showToast('Calidad: Única disponible');
+        return;
+      }
+      var nextLevel = this.currentQualityLevel + 1;
+      if (nextLevel >= this.qualityLevels.length) {
+        nextLevel = -1;
+      }
+      this.currentQualityLevel = nextLevel;
+      this.hlsInstance.currentLevel = nextLevel;
+      this.renderTrackButtons();
+      var label = (nextLevel === -1) ? 'Auto' : this.qualityLevels[nextLevel].label;
+      this.showToast('Calidad: ' + label);
+    },
+
+    switchBackupServer: function () {
+      if (!this.backups || this.backups.length === 0) {
+        this.showToast('No hay otro servidor disponible');
+        return;
+      }
+      var nextUrl = this.backups.shift();
+      if (this.currentStreamUrl) {
+        this.backups.push(this.currentStreamUrl);
+      }
+      var curTime = (this.video && !isNaN(this.video.currentTime) && this.video.currentTime > 5) ? this.video.currentTime : 0;
+      this.pendingStartTime = curTime;
+      this.currentStreamUrl = nextUrl;
+      this.hasFatalError = false;
+      this.networkRetryCount = 0;
+      this.mediaErrorCount = 0;
+      this.showBuffering(true, 'Cambiando de servidor...');
+      this.showToast('Cambiando a servidor alternativo...');
+
+      if (this.hlsInstance && nextUrl.indexOf('.m3u8') !== -1) {
+        this.hlsInstance.loadSource(nextUrl);
+        this.hlsInstance.startLoad(curTime > 0 ? curTime : -1);
+      } else if (this.video) {
+        this.destroyHlsInstance();
+        this.video.src = nextUrl;
+        this.video.load();
+        this.safePlay(this.video);
+      }
+      this.renderTrackButtons();
+      this.showOSD();
     },
 
     cycleAudioTrack: function () {
@@ -1018,6 +1161,10 @@
       }
       if (keyCode === 70 || keyCode === 406 || keyCode === 102) {
         this.toggleFullscreen();
+        return true;
+      }
+      if (keyCode === 81 || keyCode === 113) {
+        this.cycleQuality();
         return true;
       }
 

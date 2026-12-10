@@ -1927,12 +1927,14 @@
           }
           actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">&#127916; VER TRÁILER</button>';
           actionsHtml += '<button id="btn-toggle-fav" class="btn-tv focusable" tabindex="0">' + favBtnText + '</button>';
+          actionsHtml += '<button id="btn-detail-cast" class="btn-tv focusable" tabindex="0">&#128250; ENVIAR A TV</button>';
           actionsHtml += '<button id="btn-close-modal" class="btn-tv focusable" tabindex="0">VOLVER</button>';
           document.getElementById('detail-actions').innerHTML = actionsHtml;
 
           var resumeBtn = document.getElementById('btn-resume-movie');
           var playBtn = document.getElementById('btn-play-movie');
           var favBtn = document.getElementById('btn-toggle-fav');
+          var castBtn = document.getElementById('btn-detail-cast');
           var closeBtn = document.getElementById('btn-close-modal');
 
           function startMovie(startTime) {
@@ -1980,6 +1982,16 @@
           }
 
           if (closeBtn) closeBtn.addEventListener('click', function () { self.closeDetailModal(); }, false);
+          if (castBtn) {
+            castBtn.addEventListener('click', function () {
+              self.sendCastToTv({
+                kind: data.kind || kind,
+                slug: data.slug || slug,
+                provider: data.provider || provider,
+                title: data.title || itemTitle
+              });
+            }, false);
+          }
 
           bindTrailerButtons();
           if ((resumeBtn || playBtn) && window.SpatialNav) {
@@ -1992,8 +2004,21 @@
           }
           actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">&#127916; VER TRÁILER</button>';
           actionsHtml += '<button id="btn-toggle-fav" class="btn-tv focusable" tabindex="0">' + favBtnText + '</button>';
+          actionsHtml += '<button id="btn-detail-cast" class="btn-tv focusable" tabindex="0">&#128250; ENVIAR A TV</button>';
           actionsHtml += '<button id="btn-close-modal" class="btn-tv focusable" tabindex="0">VOLVER</button>';
           document.getElementById('detail-actions').innerHTML = actionsHtml;
+
+          var castSerieBtn = document.getElementById('btn-detail-cast');
+          if (castSerieBtn) {
+            castSerieBtn.addEventListener('click', function () {
+              self.sendCastToTv({
+                kind: data.kind || kind,
+                slug: data.slug || slug,
+                provider: data.provider || provider,
+                title: data.title || itemTitle
+              });
+            }, false);
+          }
 
           var resumeSerieBtn = document.getElementById('btn-resume-serie');
           if (resumeSerieBtn) {
@@ -2480,6 +2505,31 @@
           if (window.TVPlayer) window.TVPlayer.toggleFullscreen();
           break;
 
+        case 'skip_intro':
+          if (window.TVPlayer && typeof window.TVPlayer.skipIntro === 'function') window.TVPlayer.skipIntro();
+          break;
+
+        case 'cycle_quality':
+          if (window.TVPlayer && typeof window.TVPlayer.cycleQuality === 'function') window.TVPlayer.cycleQuality();
+          break;
+
+        case 'switch_server':
+          if (window.TVPlayer && typeof window.TVPlayer.switchBackupServer === 'function') window.TVPlayer.switchBackupServer();
+          break;
+
+        case 'next_episode':
+          if (window.TVPlayer && typeof window.TVPlayer.playNextEpisode === 'function') window.TVPlayer.playNextEpisode();
+          break;
+
+        case 'cast_item':
+          if (payload && payload.slug) {
+            if (isPlayerOpen && window.TVPlayer) window.TVPlayer.close();
+            if (self.remoteModal && self.remoteModal.style.display !== 'none') self.closeRemoteModal();
+            if (self.detailModal && self.detailModal.style.display === 'block') self.closeDetailModal();
+            self.openDetailModal(payload.kind || 'movie', payload.slug, payload.provider || 'pelispedia', payload.title || '');
+          }
+          break;
+
         case 'search':
           var q = payload.query;
           if (q && q.length > 0) {
@@ -2495,6 +2545,51 @@
           }
           break;
       }
+    },
+
+    sendCastToTv: function (item) {
+      if (!window.Paho || !window.Paho.MQTT) {
+        alert('Cliente MQTT no disponible para enviar a la TV.');
+        return;
+      }
+      var pin = '';
+      try { pin = localStorage.getItem('tv_remote_pin') || ''; } catch (e) { }
+      if (!pin || pin.length < 4) {
+        pin = window.prompt('Ingresa el PIN de 4 dígitos de tu TV (Control Remoto):', '');
+        if (!pin) return;
+        pin = pin.trim();
+        if (pin.length < 4) {
+          alert('El PIN debe tener al menos 4 dígitos.');
+          return;
+        }
+        try { localStorage.setItem('tv_remote_pin', pin); } catch (e2) { }
+      }
+
+      var txClientId = 'cast_' + Math.random().toString(16).substr(2, 8);
+      var txClient = new window.Paho.MQTT.Client('broker.hivemq.com', 8884, '/mqtt', txClientId);
+      txClient.connect({
+        useSSL: true,
+        timeout: 8,
+        cleanSession: true,
+        onSuccess: function () {
+          try {
+            var data = { action: 'cast_item', payload: item, time: Date.now() };
+            var msg = new window.Paho.MQTT.Message(JSON.stringify(data));
+            msg.destinationName = 'smart_tv_hub_' + pin;
+            msg.qos = 0;
+            txClient.send(msg);
+            if (window.TVPlayer && typeof window.TVPlayer.showToast === 'function') {
+              window.TVPlayer.showToast('Enviado a la TV (PIN ' + pin + ')');
+            }
+          } catch (eSend) { }
+          setTimeout(function () {
+            try { txClient.disconnect(); } catch (eD) { }
+          }, 800);
+        },
+        onFailure: function () {
+          alert('No se pudo conectar con la TV. Verifica el PIN (' + pin + ').');
+        }
+      });
     },
 
     renderError: function (msg) {
