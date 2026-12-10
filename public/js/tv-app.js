@@ -791,14 +791,23 @@
           this.renderMovieRows(this.cachedMovieRows, this.currentMovieFilter);
           return;
         }
-        this.fetchJson('/api/movies?action=catalog', function (err, data) {
-          if (err || !data || !data.rows) {
-            self.renderError('No se pudo conectar con el catálogo de Películas y Series.');
-            return;
-          }
-          self.cachedMovieRows = data.rows;
-          self.renderMovieRows(data.rows, this.currentMovieFilter);
-        });
+        var fetchMoviesCatalog = function (attempt) {
+          self.fetchJson('/api/movies?action=catalog', function (err, data) {
+            if (err || !data || !data.rows) {
+              if (attempt < 1) {
+                setTimeout(function () { fetchMoviesCatalog(attempt + 1); }, 900);
+                return;
+              }
+              self.renderError('No se pudo conectar con el catálogo de Películas y Series.');
+              return;
+            }
+            self.cachedMovieRows = data.rows;
+            if (self.currentCategory === 'movies') {
+              self.renderMovieRows(data.rows, self.currentMovieFilter);
+            }
+          });
+        };
+        fetchMoviesCatalog(0);
       }
     },
 
@@ -2106,18 +2115,29 @@
 
     renderSeasonsAndEpisodes: function (data) {
       var self = this;
-      var seasonsCount = data.seasons_count || 1;
       var seasonsRow = document.getElementById('seasons-row');
       if (!seasonsRow) return;
 
+      var hasInlineSeasons = Array.isArray(data.seasons) && data.seasons.length > 0;
+      var seasonsCount = hasInlineSeasons ? data.seasons.length : (data.seasons_count || 1);
+
       var html = '';
-      for (var s = 1; s <= seasonsCount; s++) {
-        html += '<button class="season-btn focusable' + (s === 1 ? ' active' : '') + '" data-season="' + s + '" tabindex="0">Temp ' + s + '</button>';
+      if (hasInlineSeasons) {
+        for (var i = 0; i < data.seasons.length; i++) {
+          var sObj = data.seasons[i];
+          var sNum = sObj.season !== undefined ? sObj.season : (i + 1);
+          var sLabel = sObj.label || ('Temp ' + sNum);
+          html += '<button class="season-btn focusable' + (i === 0 ? ' active' : '') + '" data-season="' + sNum + '" data-sidx="' + i + '" tabindex="0">' + self.escapeHtml(sLabel) + '</button>';
+        }
+      } else {
+        for (var s = 1; s <= seasonsCount; s++) {
+          html += '<button class="season-btn focusable' + (s === 1 ? ' active' : '') + '" data-season="' + s + '" tabindex="0">Temp ' + s + '</button>';
+        }
       }
       seasonsRow.innerHTML = html;
 
       var seasonBtns = seasonsRow.querySelectorAll('.season-btn');
-      for (var i = 0; i < seasonBtns.length; i++) {
+      for (var b = 0; b < seasonBtns.length; b++) {
         (function (btn) {
           btn.addEventListener('click', function () {
             for (var j = 0; j < seasonBtns.length; j++) {
@@ -2125,12 +2145,21 @@
             }
             if (window.SpatialNav) window.SpatialNav.addClass(btn, 'active');
             var seasonNum = btn.getAttribute('data-season');
-            self.loadEpisodes(data.id, seasonNum, data.provider);
+            var sIdx = btn.getAttribute('data-sidx');
+            if (hasInlineSeasons && sIdx !== null && data.seasons[sIdx] && Array.isArray(data.seasons[sIdx].episodes)) {
+              self.renderEpisodesList(data.seasons[sIdx].episodes, seasonNum, data.provider);
+            } else {
+              self.loadEpisodes(data.id, seasonNum, data.provider);
+            }
           }, false);
-        })(seasonBtns[i]);
+        })(seasonBtns[b]);
       }
 
-      self.loadEpisodes(data.id, 1, data.provider);
+      if (hasInlineSeasons && Array.isArray(data.seasons[0].episodes)) {
+        self.renderEpisodesList(data.seasons[0].episodes, data.seasons[0].season || 1, data.provider);
+      } else {
+        self.loadEpisodes(data.id, 1, data.provider);
+      }
     },
 
     loadEpisodes: function (itemId, seasonNum, provider) {
@@ -2147,23 +2176,37 @@
           epCarousel.innerHTML = '<div style="color: #ff5555; padding: 10px;">No se encontraron episodios disponibles.</div>';
           return;
         }
+        self.renderEpisodesList(res.episodes, seasonNum, provider);
+      });
+    },
 
-        var html = '';
-        for (var i = 0; i < res.episodes.length; i++) {
-          var ep = res.episodes[i];
-          html += '<div class="episode-card focusable" tabindex="0" ';
-          html += '     data-title="' + self.escapeHtml(ep.title) + '" ';
-          html += '     data-provider="' + self.escapeHtml(provider) + '" ';
-          html += '     data-player="' + self.escapeHtml(ep.player_url) + '">';
-          html += '  <div class="episode-thumb" style="background-image: url(\'' + self.escapeHtml(self.optimizePosterUrl(ep.thumb)) + '\');"></div>';
-          html += '  <div class="episode-info">';
-          html += '    <div class="episode-title">Ep. ' + ep.episode + ': ' + self.escapeHtml(ep.title) + '</div>';
-          html += '  </div>';
-          html += '</div>';
-        }
-        epCarousel.innerHTML = html;
+    renderEpisodesList: function (episodes, seasonNum, provider) {
+      var self = this;
+      provider = provider || 'pelispedia';
+      var epCarousel = document.getElementById('episodes-carousel');
+      if (!epCarousel) return;
 
-        var epCards = epCarousel.querySelectorAll('.episode-card');
+      if (!episodes || episodes.length === 0) {
+        epCarousel.innerHTML = '<div style="color: #ff5555; padding: 10px;">No se encontraron episodios disponibles.</div>';
+        return;
+      }
+
+      var html = '';
+      for (var i = 0; i < episodes.length; i++) {
+        var ep = episodes[i];
+        html += '<div class="episode-card focusable" tabindex="0" ';
+        html += '     data-title="' + self.escapeHtml(ep.title) + '" ';
+        html += '     data-provider="' + self.escapeHtml(provider) + '" ';
+        html += '     data-player="' + self.escapeHtml(ep.player_url) + '">';
+        html += '  <div class="episode-thumb" style="background-image: url(\'' + self.escapeHtml(self.optimizePosterUrl(ep.thumb)) + '\');"></div>';
+        html += '  <div class="episode-info">';
+        html += '    <div class="episode-title">Ep. ' + ep.episode + ': ' + self.escapeHtml(ep.title) + '</div>';
+        html += '  </div>';
+        html += '</div>';
+      }
+      epCarousel.innerHTML = html;
+
+      var epCards = epCarousel.querySelectorAll('.episode-card');
         for (var k = 0; k < epCards.length; k++) {
           (function (epCard, epIndex) {
             epCard.addEventListener('mouseenter', function () {
@@ -2236,7 +2279,6 @@
         if (epCards.length > 0 && window.SpatialNav) {
           window.SpatialNav.focusElement(epCards[0]);
         }
-      });
     },
 
     closeDetailModal: function () {
