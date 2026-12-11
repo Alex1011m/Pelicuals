@@ -26,6 +26,19 @@
     remotePin: null,
     remoteModal: null,
     remoteMqttClient: null,
+    kidsMode: false,
+
+    svgIcon: function (name) {
+      var map = {
+        film: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-3px;margin-right:6px;"><path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z"/></svg>',
+        tv: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-3px;margin-right:6px;"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg>',
+        star: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-3px;margin-right:6px;"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>',
+        starOutline: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-3px;margin-right:6px;"><path d="M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z"/></svg>',
+        mute: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-3px;"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>',
+        check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-3px;margin-right:4px;"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'
+      };
+      return map[name] || '';
+    },
 
     curatedOnboardingList: [
       {
@@ -183,6 +196,13 @@
           self.collapseSidebar();
         }
       };
+
+      try {
+        this.kidsMode = localStorage.getItem('tv_kids_mode') === '1';
+      } catch (eKids) {
+        this.kidsMode = false;
+      }
+      this.applyKidsModeUI();
 
       this.setupPageScrollControls();
       this.setupEdgeAndDragScroll();
@@ -917,8 +937,89 @@
       this.bindVirtualKeyboardKeys();
     },
 
+    applyKidsModeUI: function () {
+      var pill = document.getElementById('kids-mode-pill');
+      if (pill) {
+        pill.style.display = this.kidsMode ? 'inline-flex' : 'none';
+      }
+      var terrorBtn = document.querySelector('.sidebar-item[data-filter="genre-terror"]');
+      if (terrorBtn) {
+        terrorBtn.style.display = this.kidsMode ? 'none' : '';
+      }
+      var clasicosBtn = document.querySelector('.sidebar-item[data-filter="genre-clasicos"]');
+      if (clasicosBtn) {
+        clasicosBtn.style.display = this.kidsMode ? 'none' : '';
+      }
+      if (this.kidsMode && (this.currentMovieFilter === 'genre-terror' || this.currentMovieFilter === 'genre-clasicos')) {
+        this.currentMovieFilter = 'all';
+      }
+    },
+
+    isKidsSafeChannel: function (catTitle, chName) {
+      var text = ((catTitle || '') + ' ' + (chName || '')).toLowerCase();
+      if (/(terror|horror|crimen|noticias|noticiero|deporte|adult|xxx|\+18|novela|cine de terror)/i.test(text)) {
+        return false;
+      }
+      return /(infantil|kids|niños|disney|nick|cartoon|anime|boing|clan|discovery kids|natgeo|animal|animaci|dibujos|junior|toons|familia|música|educa|pluto tv cine)/i.test(text);
+    },
+
+    isKidsSafeItem: function (item, rowTitle) {
+      if (!item) return false;
+      var prov = (item.provider || '').toLowerCase();
+      var fullText = ((item.title || '') + ' ' + (item.overview || '') + ' ' + (item.slug || '') + ' ' + (rowTitle || '')).toLowerCase();
+
+      if (/(terror|horror|gore|sangre|asesin|crimen|masacre|demonio|exorcista|poseíd|muerte|cadáver|erótic|sexo|xxx|\+18|adult|conjuro|annabelle|anabelle|chucky|scream|halloween|zombi|narco|sicario|droga|violación|thriller|suspenso|slasher|ecchi|hentai|1xbet|epicbet)/i.test(fullText)) {
+        return false;
+      }
+
+      if (prov === 'ponylatino' || prov === 'youtube') return true;
+
+      if (/(familia y para todos|my little pony|series oficiales|anime completo)/i.test((rowTitle || '').toLowerCase())) {
+        return true;
+      }
+
+      if (item.kind === 'anime') return true;
+
+      return /(pony|espías|espias|hora de aventura|pokemon|pokémon|gumball|bob esponja|disney|pixar|dreamworks|sonic|mario|minion|shrek|toy story|frozen|encanto|moana|coco|spider|batman|avengers|lego|naruto|dragon ball|one piece|doraemon|ben 10|scooby|tom y jerry|looney|garfield|miraculous|paw patrol|peppa|bluey|cartoon|caricatura|animad|infantil|juvenil|familia|magia|princesa|aventuras)/i.test(fullText);
+    },
+
     performSearch: function (query) {
       var self = this;
+      var qClean = String(query || '').trim();
+      var qUpper = qClean.toUpperCase();
+
+      if (qUpper === 'KIDS' || qUpper === '0000' || qUpper === 'NIÑOS' || qUpper === 'NINOS') {
+        this.kidsMode = true;
+        try { localStorage.setItem('tv_kids_mode', '1'); } catch (eK) { }
+        this.applyKidsModeUI();
+        var sInput1 = document.getElementById('search-input');
+        if (sInput1) sInput1.value = '';
+        if (window.TVPlayer && typeof window.TVPlayer.showToast === 'function') {
+          window.TVPlayer.showToast('Modo Infantil y Juvenil activado');
+        }
+        var rw1 = document.getElementById('search-results-wrapper');
+        if (rw1) {
+          rw1.innerHTML = '<div style="padding: 30px; font-size: 22px; color: #009d71; font-weight: 700;">Modo Infantil y Juvenil activado. Solo se mostrarán caricaturas y contenido apto para niños y jóvenes. (Para salir, escribe <strong>SALIR</strong> en el buscador).</div>';
+        }
+        return;
+      }
+
+      if (qUpper === 'SALIR' || qUpper === 'ADULTOS' || qUpper === '1234') {
+        this.kidsMode = false;
+        try { localStorage.removeItem('tv_kids_mode'); } catch (eK2) { }
+        this.applyKidsModeUI();
+        var sInput2 = document.getElementById('search-input');
+        if (sInput2) sInput2.value = '';
+        if (window.TVPlayer && typeof window.TVPlayer.showToast === 'function') {
+          window.TVPlayer.showToast('Modo Infantil desactivado. Catálogo completo activo.');
+        }
+        var rw2 = document.getElementById('search-results-wrapper');
+        if (rw2) {
+          rw2.innerHTML = '<div style="padding: 30px; font-size: 22px; color: #009d71; font-weight: 700;">Modo Infantil desactivado. Catálogo completo restaurado.</div>';
+        }
+        return;
+      }
+
       var resultsWrapper = document.getElementById('search-results-wrapper');
       resultsWrapper.innerHTML = '<div style="padding: 30px; font-size: 24px; color: #009d71;">Buscando "' + this.escapeHtml(query) + '" en Películas, Series y Canales en Vivo...</div>';
 
@@ -930,6 +1031,7 @@
           var cat = self.cachedChannelCategories[c];
           for (var k = 0; k < cat.items.length; k++) {
             var ch = cat.items[k];
+            if (self.kidsMode && !self.isKidsSafeChannel(cat.category, ch.name)) continue;
             var chName = (ch.title || '').toLowerCase();
             var chOver = (ch.overview || ch.subtitle || '').toLowerCase();
             if (chName.indexOf(qLower) !== -1 || chOver.indexOf(qLower) !== -1) {
@@ -942,6 +1044,11 @@
 
       this.fetchJson('/api/movies?action=search&q=' + encodeURIComponent(query), function (err, res) {
         var movieItems = (!err && res && res.items) ? res.items : [];
+        if (self.kidsMode) {
+          movieItems = movieItems.filter(function (it) {
+            return self.isKidsSafeItem(it, '');
+          });
+        }
         var channelItems = searchChannels(query);
 
         if (movieItems.length === 0 && channelItems.length === 0) {
@@ -1041,6 +1148,13 @@
       var html = '';
       for (var c = 0; c < categories.length; c++) {
         var cat = categories[c];
+        var catItems = cat.items || [];
+        if (this.kidsMode) {
+          catItems = catItems.filter(function (chItem) {
+            return this.isKidsSafeChannel(cat.category, chItem.name);
+          }, this);
+        }
+        if (catItems.length === 0) continue;
         html += '<div class="content-row">';
         html += '  <div class="row-header">';
         html += '    <div class="row-title">' + this.escapeHtml(cat.category) + '</div>';
@@ -1051,9 +1165,9 @@
         html += '  </div>';
         html += '  <div class="row-carousel">';
 
-        var maxChannels = Math.min(cat.items.length, 20);
+        var maxChannels = Math.min(catItems.length, 20);
         for (var i = 0; i < maxChannels; i++) {
-          var item = cat.items[i];
+          var item = catItems[i];
           var metaText = item.provider === 'pluto' ? 'PLUTO TV OFICIAL • EN VIVO HD' : 'CANAL EN VIVO • SEÑAL IPTV';
           var badgeText = item.provider === 'pluto' ? 'PLUTO TV' : (item.type === 'hls' ? 'EN VIVO' : 'VIDEO');
           var badgeClass = item.provider === 'pluto' ? 'card-badge badge-pluto' : 'card-badge';
@@ -1340,6 +1454,7 @@
         var items = rows[r].items || [];
         for (var i = 0; i < items.length; i++) {
           var it = items[i];
+          if (this.kidsMode && !this.isKidsSafeItem(it, rows[r].title)) continue;
           var key = (it.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
           if (key && !seen[key]) {
             seen[key] = true;
@@ -1363,6 +1478,9 @@
 
       if (filter === 'favorites') {
         var favItems = this.getFavorites();
+        if (this.kidsMode) {
+          favItems = favItems.filter(function (fi) { return this.isKidsSafeItem(fi, ''); }, this);
+        }
         if (favItems.length === 0) {
           html = '<div style="padding: 40px; font-size: 24px; color: #7b8290;">Aún no has agregado títulos a Favoritos.<br><span style="font-size: 18px; color: #009d71;">Entra a cualquier película o serie y pulsa "☆ AGREGAR A FAVORITOS".</span></div>';
         } else {
@@ -1410,6 +1528,9 @@
         var userPrefs = this.getUserPreferences();
         if (userPrefs && userPrefs.genres && userPrefs.genres.length > 0) {
           var recItems = this.getPersonalizedRecommendations(rows, userPrefs);
+          if (this.kidsMode) {
+            recItems = recItems.filter(function (ri) { return this.isKidsSafeItem(ri, ''); }, this);
+          }
           if (recItems.length > 0) {
             html += '<div class="content-row recommended-for-you-row">';
             html += '  <div class="row-header">';
@@ -1454,6 +1575,11 @@
       if (filter === 'all') {
         var progressMap = this.getWatchProgressMap();
         var continueKeys = Object.keys(progressMap);
+        if (this.kidsMode) {
+          continueKeys = continueKeys.filter(function (ck) {
+            return this.isKidsSafeItem(progressMap[ck], '');
+          }, this);
+        }
         if (continueKeys.length > 0) {
           html += '<div class="content-row continue-watching-row">';
           html += '  <div class="row-header">';
@@ -1547,12 +1673,20 @@
         if (!row.items || row.items.length === 0) continue;
         if (!this.isRowMatchingFilter(row.title, filter)) continue;
 
-        var orderedItems = row.items;
+        var rowItemsSource = row.items;
+        if (this.kidsMode) {
+          rowItemsSource = row.items.filter(function (it) {
+            return this.isKidsSafeItem(it, row.title);
+          }, this);
+          if (rowItemsSource.length === 0) continue;
+        }
+
+        var orderedItems = rowItemsSource;
         if (r > 0) {
           var freshHead = [];
           var seenTail = [];
-          for (var oi = 0; oi < row.items.length; oi++) {
-            var oItem = row.items[oi];
+          for (var oi = 0; oi < rowItemsSource.length; oi++) {
+            var oItem = rowItemsSource[oi];
             var oKey = (oItem.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             if (oKey && seenTopCards[oKey]) seenTail.push(oItem);
             else freshHead.push(oItem);
@@ -1810,7 +1944,7 @@
             '<p id="detail-overview" class="detail-overview" style="font-size:18px; line-height:1.5; color:#cfd6e4; margin:0 0 22px 0;"></p>' +
             '<div id="detail-actions" class="detail-actions" style="display:flex; gap:12px; flex-wrap:wrap;"></div>' +
             '<div id="detail-trailer-container" class="detail-trailer-container" style="display:none; margin-top:20px; position:relative;">' +
-              '<button id="btn-detail-trailer-mute" class="btn-tv focusable" tabindex="0" style="position:absolute; top:10px; right:10px; z-index:10;">&#128263;</button>' +
+              '<button id="btn-detail-trailer-mute" class="btn-tv focusable" tabindex="0" style="position:absolute; top:10px; right:10px; z-index:10;">' + this.svgIcon('mute') + '</button>' +
             '</div>' +
             '<div id="detail-episodes-section" class="detail-episodes-section" style="display:none; margin-top:26px;">' +
               '<div id="seasons-row" class="seasons-row" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px;"></div>' +
@@ -1924,7 +2058,7 @@
         }
 
         var isFav = self.isFavorite(data.slug);
-        var favBtnText = isFav ? '★ EN FAVORITOS' : '☆ AGREGAR A FAVORITOS';
+        var favBtnText = isFav ? (self.svgIcon('star') + 'EN FAVORITOS') : (self.svgIcon('starOutline') + 'AGREGAR A FAVORITOS');
 
         var actionsHtml = '';
         if (data.kind === 'movie') {
@@ -1934,9 +2068,9 @@
           } else {
             actionsHtml += '<button id="btn-play-movie" class="btn-tv btn-tv-primary focusable" tabindex="0">► REPRODUCIR PELÍCULA</button>';
           }
-          actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">&#127916; VER TRÁILER</button>';
+          actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">' + self.svgIcon('film') + 'VER TRÁILER</button>';
           actionsHtml += '<button id="btn-toggle-fav" class="btn-tv focusable" tabindex="0">' + favBtnText + '</button>';
-          actionsHtml += '<button id="btn-detail-cast" class="btn-tv focusable" tabindex="0">&#128250; ENVIAR A TV</button>';
+          actionsHtml += '<button id="btn-detail-cast" class="btn-tv focusable" tabindex="0">' + self.svgIcon('tv') + 'ENVIAR A TV</button>';
           actionsHtml += '<button id="btn-close-modal" class="btn-tv focusable" tabindex="0">VOLVER</button>';
           document.getElementById('detail-actions').innerHTML = actionsHtml;
 
@@ -1986,7 +2120,7 @@
                 rating: data.rating,
                 year: data.year
               });
-              favBtn.innerText = isNowFav ? '★ EN FAVORITOS' : '☆ AGREGAR A FAVORITOS';
+              favBtn.innerHTML = isNowFav ? (self.svgIcon('star') + 'EN FAVORITOS') : (self.svgIcon('starOutline') + 'AGREGAR A FAVORITOS');
             }, false);
           }
 
@@ -2011,9 +2145,9 @@
           if (savedProgress && savedProgress.time > 15) {
             actionsHtml += '<button id="btn-resume-serie" class="btn-tv btn-tv-primary focusable" tabindex="0">► REANUDAR ' + self.escapeHtml(savedProgress.title) + ' (' + self.formatTime(savedProgress.time) + ')</button>';
           }
-          actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">&#127916; VER TRÁILER</button>';
+          actionsHtml += '<button id="btn-toggle-trailer" class="btn-tv focusable" tabindex="0">' + self.svgIcon('film') + 'VER TRÁILER</button>';
           actionsHtml += '<button id="btn-toggle-fav" class="btn-tv focusable" tabindex="0">' + favBtnText + '</button>';
-          actionsHtml += '<button id="btn-detail-cast" class="btn-tv focusable" tabindex="0">&#128250; ENVIAR A TV</button>';
+          actionsHtml += '<button id="btn-detail-cast" class="btn-tv focusable" tabindex="0">' + self.svgIcon('tv') + 'ENVIAR A TV</button>';
           actionsHtml += '<button id="btn-close-modal" class="btn-tv focusable" tabindex="0">VOLVER</button>';
           document.getElementById('detail-actions').innerHTML = actionsHtml;
 
@@ -2074,7 +2208,7 @@
                 rating: data.rating,
                 year: data.year
               });
-              favBtnSerie.innerText = isNowFav ? '★ EN FAVORITOS' : '☆ AGREGAR A FAVORITOS';
+              favBtnSerie.innerHTML = isNowFav ? (self.svgIcon('star') + 'EN FAVORITOS') : (self.svgIcon('starOutline') + 'AGREGAR A FAVORITOS');
             }, false);
           }
 
@@ -2444,7 +2578,7 @@
         case 'phone_connected':
           var statusEl = document.getElementById('remote-tv-status');
           if (statusEl) {
-            statusEl.innerHTML = '<span style="color:#009d71; font-weight:800;">✓ ¡Control celular conectado con éxito!</span>';
+            statusEl.innerHTML = '<span style="color:#009d71; font-weight:800;">' + self.svgIcon('check') + '¡Control celular conectado con éxito!</span>';
           }
           if (window.TVPlayer && typeof window.TVPlayer.showToast === 'function') {
             window.TVPlayer.showToast('Control celular vinculado');
