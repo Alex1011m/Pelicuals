@@ -607,19 +607,19 @@
             enableWorker: false,
             lowLatencyMode: false,
 
-            // Memoria ultra-acotada para evitar OOM y apagados del TV
-            backBufferLength: 3, // Purga segmentos vistos a los 3 segundos
-            maxBufferLength: 8, // Máximo 8 segundos hacia adelante
-            maxMaxBufferLength: 12,
-            maxBufferSize: 6 * 1000 * 1000, // Techo estricto de 6 MB en RAM
+            // Buffer balanceado para evitar cortes continuos sin exceder RAM en Smart TVs
+            backBufferLength: 10,
+            maxBufferLength: 25,
+            maxMaxBufferLength: 45,
+            maxBufferSize: 30 * 1000 * 1000, // Techo de 30 MB en RAM
             maxBufferHole: 0.5,
 
             // Evitar que TVs de baja gama descarguen streams 1080p/4K pesados
             capLevelToPlayerSize: true,
             startLevel: 0, // Arranca en la calidad más ligera y sube si la red/CPU aguanta
             startPosition: (startTime > 0 ? startTime : -1),
-            startFragPrefetch: false,
-            abrEwmaDefaultEstimate: 800000,
+            startFragPrefetch: true,
+            abrEwmaDefaultEstimate: 1500000,
 
             fragLoadingTimeOut: 20000,
             fragLoadingMaxRetry: 4,
@@ -658,8 +658,16 @@
           this.hlsInstance.on(window.Hls.Events.ERROR, function (event, data) {
             if (!data.fatal) {
               if (data.details === window.Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
-                if (self.video && !self.video.paused && self.video.currentTime > 0.5) {
-                  self.video.currentTime += 0.2;
+                if (self.video && !self.video.paused && self.video.buffered && self.video.buffered.length > 0) {
+                  var cur = self.video.currentTime;
+                  for (var bi = 0; bi < self.video.buffered.length; bi++) {
+                    var bStart = self.video.buffered.start(bi);
+                    var bEnd = self.video.buffered.end(bi);
+                    if (bStart > cur && (bStart - cur) < 2.0 && bEnd > bStart + 0.5) {
+                      self.video.currentTime = bStart + 0.1;
+                      break;
+                    }
+                  }
                 }
               }
               return;
