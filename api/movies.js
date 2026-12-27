@@ -102,30 +102,49 @@ module.exports = function (req, res) {
 
     function fallbackSearch(queryStr) {
       var cleanTitle = String(queryStr).replace(/\s*-\s*(?:piloto|temp\w*|ep\w*|episodio\w*|\d+).*$/i, '').trim();
-      scraperManager.search(cleanTitle, providerId, function (errSearch, searchResults) {
-        if (errSearch || !searchResults || searchResults.length === 0) {
-          return res.status(500).json({ status: 'error', message: 'Error al obtener detalles' });
-        }
-        var match = null;
-        if (isNumericSlug) {
-          for (var s = 0; s < searchResults.length; s++) {
-            if (String(searchResults[s].id) === String(slug)) {
-              match = searchResults[s];
-              break;
+      var baseTitle = cleanTitle.indexOf(' - ') !== -1 ? cleanTitle.split(/\s+-\s+/)[0].trim() : '';
+
+      function runSearch(searchTerm, canRetryBase) {
+        scraperManager.search(searchTerm, providerId, function (errSearch, searchResults) {
+          if ((errSearch || !searchResults || searchResults.length === 0) && canRetryBase && baseTitle && baseTitle !== searchTerm) {
+            return runSearch(baseTitle, false);
+          }
+          if (errSearch || !searchResults || searchResults.length === 0) {
+            return res.status(500).json({ status: 'error', message: 'Error al obtener detalles' });
+          }
+
+          var match = null;
+          if (isNumericSlug) {
+            for (var s = 0; s < searchResults.length; s++) {
+              if (String(searchResults[s].id) === String(slug)) {
+                match = searchResults[s];
+                break;
+              }
             }
           }
-        }
-        if (!match) {
-          match = searchResults[0];
-        }
-
-        tryGetDetail(match.slug, function (err2, data2) {
-          if (!err2 && data2) {
-            return res.status(200).json(Object.assign({ status: 'ok' }, data2));
+          if (!match) {
+            var normTarget = searchTerm.toLowerCase().trim();
+            for (var t = 0; t < searchResults.length; t++) {
+              if (searchResults[t].title && searchResults[t].title.toLowerCase().trim() === normTarget) {
+                match = searchResults[t];
+                break;
+              }
+            }
           }
-          res.status(500).json({ status: 'error', message: 'Error al obtener detalles' });
+          if (!match) {
+            match = searchResults[0];
+          }
+
+          tryGetDetail(match.slug, function (err2, data2) {
+            if (!err2 && data2) {
+              return res.status(200).json(Object.assign({ status: 'ok' }, data2));
+            }
+            res.status(500).json({ status: 'error', message: 'Error al obtener detalles' });
+          });
         });
-      });
+      }
+
+      runSearch(cleanTitle, true);
     }
     return;
   }
